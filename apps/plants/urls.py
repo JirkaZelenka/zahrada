@@ -8,8 +8,10 @@ from apps.plants.views import (
     PlantListView,
     PlantPhotoUploadView,
     PlantSpeciesCreateView,
+    PlantSpeciesUpdateView,
     PlantUpdateView,
     QuickEventView,
+    SpeciesGenerateImagesView,
 )
 
 app_name = 'plants'
@@ -18,6 +20,8 @@ urlpatterns = [
     path('', PlantListView.as_view(), name='list'),
     path('nova/', PlantCreateView.as_view(), name='create'),
     path('druh/novy/', PlantSpeciesCreateView.as_view(), name='species_create'),
+    path('druh/<uuid:pk>/upravit/', PlantSpeciesUpdateView.as_view(), name='species_update'),
+    path('druh/generovat-obrazky/', SpeciesGenerateImagesView.as_view(), name='species_generate_images'),
     path('<uuid:pk>/', PlantDetailView.as_view(), name='detail'),
     path('<uuid:pk>/upravit/', PlantUpdateView.as_view(), name='update'),
     path('<uuid:pk>/smazat/', PlantDeleteView.as_view(), name='delete'),

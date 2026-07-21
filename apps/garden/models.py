@@ -59,6 +59,8 @@ class GardenObject(UUIDModel, TimestampedModel):
     x = models.PositiveIntegerField('x')
     y = models.PositiveIntegerField('y')
     rotation = models.PositiveIntegerField('rotace', default=0)
+    grid_width = models.PositiveSmallIntegerField('šířka (buňky)', default=1)
+    grid_height = models.PositiveSmallIntegerField('výška (buňky)', default=1)
 
     class Meta:
         verbose_name = 'objekt v plánu'
@@ -66,3 +68,10 @@ class GardenObject(UUIDModel, TimestampedModel):
 
     def __str__(self):
         return f'{self.plant} @ ({self.x}, {self.y})'
+
+    def occupied_cells(self) -> list[tuple[int, int]]:
+        return [
+            (self.x + dx, self.y + dy)
+            for dy in range(self.grid_height)
+            for dx in range(self.grid_width)
+        ]

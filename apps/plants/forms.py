@@ -21,6 +21,7 @@ class PlantForm(forms.ModelForm):
         fields = [
             'species', 'custom_name', 'variety', 'purchase_date', 'purchase_price',
             'purchase_place', 'notes', 'current_location', 'tags', 'alive',
+            'grid_width', 'grid_height',
         ]
         widgets = {
             'purchase_date': forms.DateInput(
@@ -35,6 +36,8 @@ class PlantForm(forms.ModelForm):
             'species': forms.Select(attrs={'class': 'form-select'}),
             'current_location': forms.Select(attrs={'class': 'form-select'}),
             'alive': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'grid_width': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 5}),
+            'grid_height': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 5}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -73,25 +76,40 @@ class PlantPhotoForm(forms.ModelForm):
 
 
 class PlantSpeciesForm(forms.ModelForm):
+    generated_photo = forms.CharField(required=False, widget=forms.HiddenInput)
+    generated_icon = forms.CharField(required=False, widget=forms.HiddenInput)
+
     class Meta:
         model = PlantSpecies
         fields = [
-            'common_name', 'latin_name', 'description', 'sunlight',
-            'watering_description', 'fertilizing_description', 'soil',
-            'environment', 'average_price', 'expected_width_cm', 'expected_height_cm',
+            'common_name', 'latin_name', 'description', 'category', 'sunlight',
+            'watering_description', 'fertilizing_description', 'soil', 'temperature',
+            'difficulty', 'environment', 'average_price',
+            'expected_width_cm', 'expected_height_cm', 'grid_width', 'grid_height',
+            'icon_style', 'icon_color',
+            'default_image', 'icon',
         ]
         widgets = {
-            'common_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'common_name': forms.TextInput(attrs={'class': 'form-control', 'id': 'id_common_name'}),
             'latin_name': forms.TextInput(attrs={'class': 'form-control'}),
             'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+            'category': forms.TextInput(attrs={'class': 'form-control'}),
             'sunlight': forms.Select(attrs={'class': 'form-select'}),
             'watering_description': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
             'fertilizing_description': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
             'soil': forms.TextInput(attrs={'class': 'form-control'}),
+            'temperature': forms.TextInput(attrs={'class': 'form-control'}),
+            'difficulty': forms.Select(attrs={'class': 'form-select'}),
             'environment': forms.Select(attrs={'class': 'form-select'}),
             'average_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'expected_width_cm': forms.NumberInput(attrs={'class': 'form-control'}),
             'expected_height_cm': forms.NumberInput(attrs={'class': 'form-control'}),
+            'grid_width': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 5}),
+            'grid_height': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 5}),
+            'icon_style': forms.HiddenInput(),
+            'icon_color': forms.HiddenInput(),
+            'default_image': forms.ClearableFileInput(attrs={'class': 'form-control'}),
+            'icon': forms.ClearableFileInput(attrs={'class': 'form-control'}),
         }
 
 

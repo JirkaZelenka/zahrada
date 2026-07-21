@@ -2,31 +2,62 @@
 
 {% block title %}{{ plant.custom_name }} – Zahrada{% endblock %}
 
+{% block extra_css %}
+<style>
+    .species-photo {
+        width: 140px; height: 140px; object-fit: cover;
+        border-radius: .75rem;
+        border: 3px solid #2e7d32;
+        background: #e8f5e9;
+    }
+    .species-icon-sm {
+        width: 40px; height: 40px; object-fit: contain;
+        border-radius: .5rem; background: #f1f8f4;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-start mb-3 gap-2">
-    <div>
-        <h1 class="h3 mb-1">{{ plant.custom_name }}</h1>
-        {% if plant.species %}
-            <p class="text-muted mb-1">
-                {{ plant.species.common_name }}
-                {% if plant.species.latin_name or plant.variety %}
-                    <em>(
-                        {% if plant.species.latin_name %}{{ plant.species.latin_name }}{% endif %}
-                        {% if plant.species.latin_name and plant.variety %} · {% endif %}
-                        {% if plant.variety %}{{ plant.variety }}{% endif %}
-                    )</em>
+    <div class="d-flex gap-3 align-items-start">
+        {% if plant.species.default_image %}
+            <img src="{{ plant.species.default_image.url }}" class="species-photo" alt="{{ plant.species.common_name }}">
+        {% elif plant.species.icon %}
+            <img src="{{ plant.species.icon.url }}" class="species-photo" alt="{{ plant.species.common_name }}">
+        {% endif %}
+        <div>
+            <h1 class="h3 mb-1">{{ plant.custom_name }}</h1>
+            {% if plant.species %}
+                <p class="text-muted mb-1">
+                    {{ plant.species.common_name }}
+                    {% if plant.species.latin_name or plant.variety %}
+                        <em>(
+                            {% if plant.species.latin_name %}{{ plant.species.latin_name }}{% endif %}
+                            {% if plant.species.latin_name and plant.variety %} · {% endif %}
+                            {% if plant.variety %}{{ plant.variety }}{% endif %}
+                        )</em>
+                    {% endif %}
+                </p>
+                {% if plant.species.category %}
+                    <span class="badge text-bg-light border">{{ plant.species.category }}</span>
                 {% endif %}
+            {% elif plant.variety %}
+                <p class="text-muted mb-1"><em>{{ plant.variety }}</em></p>
+            {% endif %}
+            {% if plant.tags.all %}
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                    {% for tag in plant.tags.all %}
+                        <a href="{% url 'plants:list' %}?tag={{ tag.slug }}" class="badge text-bg-success text-decoration-none">{{ tag.name }}</a>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <p class="text-muted small mt-2 mb-0">
+                Velikost na mřížce:
+                {% with size=plant.effective_grid_size %}
+                    <strong>{{ size.0 }}×{{ size.1 }}</strong>
+                {% endwith %}
             </p>
-        {% elif plant.variety %}
-            <p class="text-muted mb-1"><em>{{ plant.variety }}</em></p>
-        {% endif %}
-        {% if plant.tags.all %}
-            <div class="d-flex flex-wrap gap-1">
-                {% for tag in plant.tags.all %}
-                    <a href="{% url 'plants:list' %}?tag={{ tag.slug }}" class="badge text-bg-success text-decoration-none">{{ tag.name }}</a>
-                {% endfor %}
-            </div>
-        {% endif %}
+        </div>
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a href="{% url 'plants:update' plant.pk %}" class="btn btn-outline-secondary btn-sm">Upravit</a>
@@ -63,9 +94,17 @@
 </div>
 
 <div class="card shadow-sm mb-4">
-    <div class="card-header">Jak se starat</div>
+    <div class="card-header d-flex align-items-center gap-2">
+        {% if plant.species.icon %}
+            <img src="{{ plant.species.icon.url }}" class="species-icon-sm" alt="">
+        {% endif %}
+        <span>Jak se starat</span>
+    </div>
     <div class="card-body">
         {% if plant.species %}
+            {% if plant.species.description %}
+                <p class="mb-3">{{ plant.species.description }}</p>
+            {% endif %}
             {% if plant.species.watering_description %}
                 <p class="mb-2"><strong>Zalévání:</strong> {{ plant.species.watering_description }}</p>
             {% endif %}
@@ -78,7 +117,23 @@
             {% if plant.species.sunlight %}
                 <p class="mb-2"><strong>Světlo:</strong> {{ plant.species.get_sunlight_display }}</p>
             {% endif %}
-            {% if not plant.species.watering_description and not plant.species.fertilizing_description and not plant.species.soil and not plant.species.sunlight %}
+            {% if plant.species.temperature %}
+                <p class="mb-2"><strong>Teplota:</strong> {{ plant.species.temperature }}</p>
+            {% endif %}
+            {% if plant.species.difficulty %}
+                <p class="mb-2"><strong>Náročnost:</strong> {{ plant.species.get_difficulty_display }}</p>
+            {% endif %}
+            {% if plant.species.environment %}
+                <p class="mb-2"><strong>Prostředí:</strong> {{ plant.species.get_environment_display }}</p>
+            {% endif %}
+            {% if plant.species.expected_width_cm or plant.species.expected_height_cm %}
+                <p class="mb-0"><strong>Obvyklá velikost:</strong>
+                    {% if plant.species.expected_width_cm %}{{ plant.species.expected_width_cm }} cm šířka{% endif %}
+                    {% if plant.species.expected_width_cm and plant.species.expected_height_cm %} · {% endif %}
+                    {% if plant.species.expected_height_cm %}{{ plant.species.expected_height_cm }} cm výška{% endif %}
+                </p>
+            {% endif %}
+            {% if not plant.species.watering_description and not plant.species.fertilizing_description and not plant.species.soil and not plant.species.sunlight and not plant.species.description %}
                 <p class="text-muted mb-0">Péče zatím není vyplněná — brzy sem přidáme další tipy a připomínky.</p>
             {% endif %}
         {% else %}
@@ -117,7 +172,7 @@
                             {% if item.notes %}<p class="mb-0 text-muted">{{ item.notes }}</p>{% endif %}
                         {% else %}
                             <div><strong>📷 {{ item.datetime|date:"j.n.Y H:i" }}</strong></div>
-                            <img src="/media/{{ item.image }}" class="img-fluid rounded mt-2" style="max-height:200px" alt="{{ item.caption }}">
+                            <img src="/media/{{ item.image }}" class="img-fluid rounded mt-2" style="max-height:200px; border: 3px solid #c9a227;" alt="{{ item.caption }}">
                             {% if item.caption %}<p class="mb-0 text-muted">{{ item.caption }}</p>{% endif %}
                         {% endif %}
                     </div>
@@ -144,7 +199,7 @@
                     {% for photo in plant.photos.all %}
                     <div class="col-4">
                         <a href="#" data-bs-toggle="modal" data-bs-target="#photoModal{{ photo.pk }}">
-                            <img src="{{ photo.image.url }}" class="img-fluid rounded" alt="{{ photo.caption }}">
+                            <img src="{{ photo.image.url }}" class="img-fluid rounded" style="border: 2px solid #c9a227;" alt="{{ photo.caption }}">
                         </a>
                         <div class="modal fade" id="photoModal{{ photo.pk }}" tabindex="-1">
                             <div class="modal-dialog modal-lg modal-dialog-centered">

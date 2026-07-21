@@ -1,25 +1,331 @@
 {% extends 'base.html' %}
 
-{% block title %}Nový druh rostliny – Zahrada{% endblock %}
+{% block title %}{% if object %}Upravit druh{% else %}Nový druh{% endif %} – Zahrada{% endblock %}
+
+{% block extra_css %}
+<style>
+    .gen-preview {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        align-items: flex-start;
+    }
+    .gen-preview figure {
+        margin: 0;
+        text-align: center;
+    }
+    .gen-preview img.photo,
+    .current-preview img.photo {
+        width: 160px; height: 160px;
+        object-fit: cover;
+        border-radius: .75rem;
+        border: 3px solid #2e7d32;
+        background: #e8f5e9;
+    }
+    .gen-preview img.icon,
+    .current-preview img.icon {
+        width: 96px; height: 96px;
+        object-fit: contain;
+        border-radius: .75rem;
+        background: #f1f8f4;
+        border: 1px solid #c8e6c9;
+    }
+    .gen-preview figcaption,
+    .current-preview figcaption {
+        font-size: .75rem;
+        color: #6c757d;
+        margin-top: .35rem;
+    }
+    .current-preview {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        margin-bottom: 1rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid #dee2e6;
+    }
+    .style-swatch {
+        width: 1.25rem; height: 1.25rem;
+        border-radius: .25rem;
+        border: 1px solid #adb5bd;
+        display: inline-block;
+        vertical-align: middle;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-2">Přidat nový druh</h1>
-<p class="text-muted mb-4">
-    Druh je obecná šablona (např. Levandule, Rajče). Konkrétní rostliny pak druh jen vyberou.
-</p>
-
-<form method="post" novalidate>
-    {% csrf_token %}
-    {% for field in form %}
-    <div class="mb-3">
-        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {% if field.errors %}<div class="text-danger small">{{ field.errors }}</div>{% endif %}
+<div class="d-flex flex-wrap justify-content-between align-items-start mb-3 gap-2">
+    <div>
+        <h1 class="h3 mb-1">{% if object %}Upravit druh{% else %}Přidat nový druh{% endif %}</h1>
+        <p class="text-muted mb-0">
+            {% if object %}
+                Upravte údaje, fotku nebo ikonu druhu „{{ object.common_name }}“.
+            {% else %}
+                Druh je obecná šablona (např. Levandule, Rajče). Konkrétní rostliny pak druh jen vyberou.
+            {% endif %}
+        </p>
     </div>
+    <a href="{% url 'plants:list' %}" class="btn btn-outline-secondary btn-sm">Zpět na rostliny</a>
+</div>
+
+<form method="post" enctype="multipart/form-data" novalidate
+      x-data="speciesImageGen({
+          initialStyle: '{{ object.icon_style|default:""|escapejs }}',
+          initialColor: '{{ object.icon_color|default:"#4CAF50"|escapejs }}'
+      })"
+      @submit="syncHidden()">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    {% for field in form %}
+        {% if field.name != 'default_image' and field.name != 'icon' and field.name != 'generated_photo' and field.name != 'generated_icon' and field.name != 'icon_style' and field.name != 'icon_color' %}
+        <div class="mb-3">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<div class="text-danger small">{{ field.errors }}</div>{% endif %}
+        </div>
+        {% endif %}
     {% endfor %}
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header">Obrázky druhu</div>
+        <div class="card-body">
+            <p class="text-muted small mb-3">
+                Nahrajte vlastní fotku a ikonu, nebo je vygenerujte podle názvu rostliny.
+                Generování můžete opakovat — při uložení se nové obrázky přiřadí k druhu.
+            </p>
+
+            {% if object.default_image or object.icon %}
+            <div class="current-preview" x-show="!hasPreview">
+                {% if object.default_image %}
+                <figure>
+                    <img class="photo" src="{{ object.default_image.url }}" alt="Aktuální fotka">
+                    <figcaption>Aktuální fotka</figcaption>
+                </figure>
+                {% endif %}
+                {% if object.icon %}
+                <figure>
+                    <img class="icon" src="{{ object.icon.url }}" alt="Aktuální ikona">
+                    <figcaption>Aktuální ikona</figcaption>
+                </figure>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.default_image.id_for_label }}">{{ form.default_image.label }}</label>
+                    {{ form.default_image }}
+                    {% if form.default_image.errors %}<div class="text-danger small">{{ form.default_image.errors }}</div>{% endif %}
+                    <div class="form-text">Profilová fotka (zelený rámeček = katalog).</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.icon.id_for_label }}">{{ form.icon.label }}</label>
+                    {{ form.icon }}
+                    {% if form.icon.errors %}<div class="text-danger small">{{ form.icon.errors }}</div>{% endif %}
+                    <div class="form-text">Miniikona do editoru lokací.</div>
+                </div>
+            </div>
+
+            <hr class="my-3">
+
+            <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+                <div>
+                    <label class="form-label small mb-0">Styl siluety</label>
+                    <select class="form-select form-select-sm" x-model="style" style="min-width: 9rem;">
+                        <option value="">Automaticky podle názvu</option>
+                        {% for s in icon_styles %}
+                            <option value="{{ s }}">{{ s }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label small mb-0">Barva</label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="color" class="form-control form-control-color form-control-sm"
+                               x-model="color" title="Barva ikony"
+                               @change="hasPreview && generate('apply-color')">
+                        <span class="style-swatch" :style="`background:${color}`"></span>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-success"
+                            @click="generate('style')" :disabled="busy || !canGenerate()">
+                        <span x-show="busyMode !== 'style'">
+                            <i class="bi bi-image"></i>
+                            <span x-text="hasPreview ? 'Nový obrázek' : 'Vygenerovat obrázek'"></span>
+                        </span>
+                        <span x-show="busyMode === 'style'" x-cloak>Generuji…</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-success"
+                            @click="generate('color')" :disabled="busy || !canGenerate()">
+                        <span x-show="busyMode !== 'color'">
+                            <i class="bi bi-palette"></i>
+                            <span x-text="hasPreview ? 'Nová barva' : 'Vygenerovat barvu'"></span>
+                        </span>
+                        <span x-show="busyMode === 'color'" x-cloak>Generuji…</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm"
+                            x-show="hasPreview" x-cloak @click="clearPreview()">
+                        Zahodit náhled
+                    </button>
+                </div>
+            </div>
+            <p class="form-text mb-2">
+                <strong>Nový obrázek</strong> mění siluetu (barvu nechá).
+                <strong>Nová barva</strong> mění jen barvu (siluetu nechá).
+                Ruční výběr barvy ihned překreslí náhled.
+            </p>
+
+            <p class="text-danger small mb-2" x-show="error" x-text="error" x-cloak></p>
+
+            <div class="gen-preview" x-show="hasPreview" x-cloak>
+                <figure>
+                    <img class="photo" :src="photoSrc" alt="Vygenerovaná fotka">
+                    <figcaption>Nová profilová fotka</figcaption>
+                </figure>
+                <figure>
+                    <img class="icon" :src="iconSrc" alt="Vygenerovaná ikona">
+                    <figcaption>
+                        Nová ikona
+                        <span x-show="usedStyle"> · <code x-text="usedStyle"></code></span>
+                        <span x-show="usedColor"> · <span x-text="usedColor"></span></span>
+                    </figcaption>
+                </figure>
+                <div class="align-self-center text-muted small" style="max-width: 14rem;">
+                    Při uložení nahradí stávající obrázky (pokud nenahrajete vlastní soubory).
+                </div>
+            </div>
+
+            {{ form.generated_photo }}
+            {{ form.generated_icon }}
+            {{ form.icon_style }}
+            {{ form.icon_color }}
+        </div>
+    </div>
+
     <div class="d-flex gap-2">
-        <button type="submit" class="btn btn-success">Uložit druh</button>
+        <button type="submit" class="btn btn-success">{% if object %}Uložit změny{% else %}Uložit druh{% endif %}</button>
         <a href="{% url 'plants:list' %}" class="btn btn-outline-secondary">Zrušit</a>
     </div>
 </form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function speciesImageGen(opts = {}) {
+    return {
+        busy: false,
+        busyMode: '',
+        error: '',
+        style: opts.initialStyle || '',
+        color: opts.initialColor || '#4CAF50',
+        styleVariant: 0,
+        colorVariant: 0,
+        photoB64: '',
+        iconB64: '',
+        usedStyle: opts.initialStyle || '',
+        usedColor: opts.initialColor || '',
+        get hasPreview() { return !!(this.photoB64 && this.iconB64); },
+        get photoSrc() { return this.photoB64 ? ('data:image/png;base64,' + this.photoB64) : ''; },
+        get iconSrc() { return this.iconB64 ? ('data:image/png;base64,' + this.iconB64) : ''; },
+        canGenerate() {
+            const name = (document.getElementById('id_common_name')?.value || '').trim();
+            return name.length > 0;
+        },
+        clearPreview() {
+            this.photoB64 = '';
+            this.iconB64 = '';
+            this.error = '';
+            this.syncHidden();
+        },
+        syncHidden() {
+            const photo = document.getElementById('id_generated_photo');
+            const icon = document.getElementById('id_generated_icon');
+            const style = document.getElementById('id_icon_style');
+            const color = document.getElementById('id_icon_color');
+            if (photo) photo.value = this.photoB64 || '';
+            if (icon) icon.value = this.iconB64 || '';
+            if (style) style.value = this.usedStyle || this.style || '';
+            if (color) color.value = this.usedColor || this.color || '';
+        },
+        async generate(mode) {
+            // mode: style | color | apply-color
+            const name = (document.getElementById('id_common_name')?.value || '').trim();
+            if (!name) {
+                this.error = 'Nejdřív vyplňte běžný název rostliny.';
+                return;
+            }
+            this.busy = true;
+            this.busyMode = (mode === 'style') ? 'style' : 'color';
+            this.error = '';
+            try {
+                const csrf = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+                let apiMode = 'both';
+                let variant = 0;
+                let styleArg = null;
+                let colorArg = null;
+
+                if (mode === 'style') {
+                    // Nová silueta — barvu drž
+                    apiMode = 'style';
+                    variant = this.hasPreview ? this.styleVariant + 1 : 0;
+                    this.styleVariant = variant;
+                    colorArg = this.usedColor || this.color || null;
+                    styleArg = null;
+                } else if (mode === 'apply-color') {
+                    // Ruční barva — překresli se stejným stylem
+                    apiMode = 'both';
+                    variant = this.colorVariant;
+                    styleArg = this.usedStyle || this.style || null;
+                    colorArg = this.color;
+                } else {
+                    // Nová náhodná barva — styl drž
+                    apiMode = 'color';
+                    variant = this.hasPreview ? this.colorVariant + 1 : 0;
+                    this.colorVariant = variant;
+                    styleArg = this.usedStyle || this.style || null;
+                    colorArg = null;
+                }
+
+                const response = await fetch('{% url "plants:species_generate_images" %}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrf,
+                    },
+                    body: JSON.stringify({
+                        name,
+                        variant,
+                        mode: apiMode,
+                        style: styleArg,
+                        color: colorArg,
+                    }),
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    this.error = data.error || 'Generování se nezdařilo.';
+                    return;
+                }
+                this.photoB64 = data.photo;
+                this.iconB64 = data.icon;
+                this.usedStyle = data.style;
+                this.usedColor = data.color;
+                this.color = data.color;
+                this.style = data.style;
+                this.syncHidden();
+            } catch (e) {
+                this.error = 'Generování se nezdařilo.';
+            } finally {
+                this.busy = false;
+                this.busyMode = '';
+            }
+        }
+    };
+}
+</script>
 {% endblock %}

@@ -4,20 +4,48 @@
 
 {% block extra_css %}
 <style>
-    .grid-editor { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .grid-editor { overflow: auto; -webkit-overflow-scrolling: touch; position: relative; }
+    .grid-canvas {
+        position: relative;
+        display: inline-block;
+        touch-action: none;
+    }
+    .grid-bg {
+        display: grid;
+        gap: 0;
+        background: #ced4da;
+        border: 1px solid #adb5bd;
+        pointer-events: none;
+    }
     .grid-cell {
-        width: 36px; height: 36px; border: 1px solid #dee2e6;
-        background: #f8f9fa; position: relative; flex-shrink: 0;
+        width: 36px; height: 36px;
+        background: #f8f9fa;
+        box-sizing: border-box;
+        border: 1px solid #dee2e6;
     }
     .grid-cell.cell-highlighted {
         background: #c8e6c9;
         box-shadow: inset 0 0 0 2px #198754;
     }
-    .grid-row { display: flex; }
+    .grid-cell.cell-ghost-ok {
+        background: #a5d6a7;
+        box-shadow: inset 0 0 0 2px #2e7d32;
+    }
+    .grid-cell.cell-ghost-bad {
+        background: #ffcdd2;
+        box-shadow: inset 0 0 0 2px #c62828;
+    }
     .plant-marker {
-        position: absolute; inset: 2px; background: #198754; color: white;
-        border-radius: 6px; display: flex; align-items: center; justify-content: center;
-        font-size: 1.1rem; cursor: grab; user-select: none; z-index: 2;
+        position: absolute;
+        background: #e8f5e9;
+        color: #1b5e20;
+        border: 2px solid #198754;
+        border-radius: 8px;
+        display: flex; align-items: center; justify-content: center;
+        cursor: grab; user-select: none; z-index: 2;
+        overflow: hidden;
+        box-sizing: border-box;
+        touch-action: none;
     }
     .plant-marker:active { cursor: grabbing; }
     .plant-marker.highlighted {
@@ -25,10 +53,32 @@
         outline-offset: 1px;
         z-index: 3;
     }
+    .plant-marker.is-dragging {
+        opacity: 0.25;
+        pointer-events: none;
+    }
+    .plant-marker.ghost-marker {
+        pointer-events: none;
+        z-index: 5;
+        opacity: 0.92;
+        box-shadow: 0 4px 14px rgba(0,0,0,.2);
+        border-style: dashed;
+    }
+    .plant-marker.ghost-marker.invalid {
+        border-color: #c62828;
+        background: #ffebee;
+    }
+    .plant-marker img {
+        width: 70%; height: 70%;
+        object-fit: contain;
+        pointer-events: none;
+    }
+    .plant-marker .marker-fallback { font-size: 1.1rem; }
     .plant-palette .plant-item {
-        cursor: pointer; border: 1px solid #dee2e6; border-radius: .5rem;
+        cursor: grab; border: 1px solid #dee2e6; border-radius: .5rem;
         padding: .5rem; margin-bottom: .5rem; background: #fff;
         transition: background .15s, border-color .15s, box-shadow .15s;
+        user-select: none;
     }
     .plant-palette .plant-item.placed {
         background: #e8f5e9;
@@ -43,6 +93,11 @@
         box-shadow: 0 0 0 2px #0d6efd;
         border-color: #0d6efd;
     }
+    .plant-thumb {
+        width: 28px; height: 28px; border-radius: 6px;
+        object-fit: cover; background: #e8f5e9; flex-shrink: 0;
+        pointer-events: none;
+    }
     .drop-zone {
         min-height: 3rem;
         border: 2px dashed transparent;
@@ -54,15 +109,58 @@
         background: #f1f8f4;
     }
     .plant-meta { font-size: .75rem; color: #6c757d; }
+    .size-btn.active { background: #198754; border-color: #198754; color: #fff; }
+    .species-catalog-scroll {
+        max-height: 320px;
+        overflow-y: auto;
+    }
+    .species-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: .4rem;
+    }
+    .species-tile {
+        border: 1px solid #dee2e6;
+        border-radius: .5rem;
+        padding: .35rem;
+        background: #fff;
+        text-align: center;
+        cursor: default;
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .species-tile:hover {
+        border-color: #198754;
+        box-shadow: 0 0 0 1px #19875433;
+    }
+    .species-tile img {
+        width: 48px; height: 48px;
+        object-fit: contain;
+        border-radius: .4rem;
+        background: #f1f8f4;
+        display: block;
+        margin: 0 auto .25rem;
+    }
+    .species-tile .species-name {
+        font-size: .68rem;
+        line-height: 1.2;
+        color: #333;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .species-tile .species-size {
+        font-size: .6rem;
+        color: #6c757d;
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<div x-data="layoutEditor()" x-init="init()">
+<div x-data="layoutEditor()" x-init="init()" @mouseup.window="onPointerUp($event)" @mousemove.window="onPointerMove($event)">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
             <h1 class="h3 mb-0">Editor – {{ location.name }}</h1>
-            <p class="text-muted mb-0">Mřížka <span x-text="width"></span>×<span x-text="height"></span></p>
         </div>
         <div class="d-flex gap-2">
             <button type="button" class="btn btn-success" @click="saveLayout()" :disabled="saving">
@@ -82,9 +180,9 @@
                 </div>
                 <div class="card-body plant-palette drop-zone"
                      :class="{ 'drag-over': dragOverList === 'location' }"
-                     @dragover.prevent="dragOverList = 'location'"
-                     @dragleave="dragOverList = null"
-                     @drop.prevent="dropOnLocationList()">
+                     @mouseenter="dragOverList = draggingId ? 'location' : null"
+                     @mouseleave="if (dragOverList === 'location') dragOverList = null"
+                     @mouseup="dropOnLocationList()">
                     <template x-for="plant in locationPlants" :key="plant.id">
                         <div class="plant-item"
                              :class="{
@@ -92,18 +190,51 @@
                                  'placed': isPlaced(plant.id),
                                  'highlighted': highlightedPlantId === plant.id
                              }"
-                             draggable="true"
-                             @dragstart="startListDrag(plant, 'location', $event)"
+                             @mousedown.prevent="startListDrag(plant, 'location', $event)"
                              @click="selectPlant(plant.id)">
                             <div class="d-flex justify-content-between align-items-start gap-2">
-                                <span><span>🌱</span> <span x-text="plant.name"></span></span>
-                                <span class="badge text-bg-success" x-show="isPlaced(plant.id)" x-cloak>na mřížce</span>
+                                <span class="d-flex align-items-center gap-2">
+                                    <template x-if="plant.icon_url">
+                                        <img :src="plant.icon_url" class="plant-thumb" alt="">
+                                    </template>
+                                    <template x-if="!plant.icon_url"><span>🌱</span></template>
+                                    <span x-text="plant.name"></span>
+                                </span>
+                                <span class="badge text-bg-light border" x-text="plant.grid_width + '×' + plant.grid_height"></span>
                             </div>
                         </div>
                     </template>
                     <p class="text-muted small mb-0" x-show="locationPlants.length === 0">
                         Žádné rostliny v této lokaci. Přetáhněte je z „Ostatní rostliny“ nebo na mřížku.
                     </p>
+                </div>
+            </div>
+
+            <div class="card shadow-sm mt-3" x-show="selectedPlantId" x-cloak>
+                <div class="card-header">Velikost na mřížce</div>
+                <div class="card-body">
+                    <p class="small text-muted mb-2" x-text="selectedPlantName()"></p>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <template x-for="size in sizePresets" :key="size.label">
+                            <button type="button" class="btn btn-sm btn-outline-success size-btn"
+                                    :class="{ 'active': selectedSizeMatches(size.w, size.h) }"
+                                    @click="setSelectedSize(size.w, size.h)"
+                                    x-text="size.label"></button>
+                        </template>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small mb-0">Šířka</label>
+                            <input type="number" class="form-control form-control-sm" min="1" max="5"
+                                   :value="selectedGridWidth()" @change="setSelectedSize(+$event.target.value, selectedGridHeight())">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-0">Výška</label>
+                            <input type="number" class="form-control form-control-sm" min="1" max="5"
+                                   :value="selectedGridHeight()" @change="setSelectedSize(selectedGridWidth(), +$event.target.value)">
+                        </div>
+                    </div>
+                    <p class="form-text mb-0">Uloží se do profilu rostliny při uložení layoutu.</p>
                 </div>
             </div>
 
@@ -114,19 +245,24 @@
                 </div>
                 <div class="card-body plant-palette drop-zone"
                      :class="{ 'drag-over': dragOverList === 'other' }"
-                     @dragover.prevent="dragOverList = 'other'"
-                     @dragleave="dragOverList = null"
-                     @drop.prevent="dropOnOtherList()">
+                     @mouseenter="dragOverList = draggingId ? 'other' : null"
+                     @mouseleave="if (dragOverList === 'other') dragOverList = null"
+                     @mouseup="dropOnOtherList()">
                     <template x-for="plant in otherPlants" :key="plant.id">
                         <div class="plant-item"
                              :class="{
                                  'selected': selectedPlantId === plant.id,
                                  'highlighted': highlightedPlantId === plant.id
                              }"
-                             draggable="true"
-                             @dragstart="startListDrag(plant, 'other', $event)"
+                             @mousedown.prevent="startListDrag(plant, 'other', $event)"
                              @click="selectPlant(plant.id)">
-                            <div><span>🌱</span> <span x-text="plant.name"></span></div>
+                            <div class="d-flex align-items-center gap-2">
+                                <template x-if="plant.icon_url">
+                                    <img :src="plant.icon_url" class="plant-thumb" alt="">
+                                </template>
+                                <template x-if="!plant.icon_url"><span>🌱</span></template>
+                                <span x-text="plant.name"></span>
+                            </div>
                             <div class="plant-meta" x-text="plant.location_name ? ('Lokace: ' + plant.location_name) : 'Nezařazená'"></div>
                         </div>
                     </template>
@@ -135,39 +271,102 @@
                     </p>
                 </div>
             </div>
+
+            <div class="card shadow-sm mt-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Katalog druhů</span>
+                    <span class="badge text-bg-secondary" x-text="filteredSpecies().length"></span>
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted mb-2">Pro inspiraci — co ještě můžete pěstovat.</p>
+                    <input type="search" class="form-control form-control-sm mb-2"
+                           placeholder="Hledat druh…"
+                           x-model="speciesQuery">
+                    <select class="form-select form-select-sm mb-2" x-model="speciesCategory">
+                        <option value="">Všechny kategorie</option>
+                        <template x-for="cat in speciesCategories" :key="cat">
+                            <option :value="cat" x-text="cat"></option>
+                        </template>
+                    </select>
+                    <div class="species-catalog-scroll">
+                        <div class="species-grid">
+                            <template x-for="sp in filteredSpecies()" :key="sp.id">
+                                <a class="species-tile text-decoration-none"
+                                   :href="sp.edit_url"
+                                   :title="speciesTooltip(sp) + ' — kliknutím upravit'">
+                                    <template x-if="sp.icon_url || sp.photo_url">
+                                        <img :src="sp.icon_url || sp.photo_url" :alt="sp.name">
+                                    </template>
+                                    <template x-if="!(sp.icon_url || sp.photo_url)">
+                                        <div style="width:48px;height:48px;margin:0 auto .25rem;font-size:1.4rem;">🌱</div>
+                                    </template>
+                                    <div class="species-name" x-text="sp.name"></div>
+                                    <div class="species-size" x-text="sp.grid_width + '×' + sp.grid_height"></div>
+                                </a>
+                            </template>
+                        </div>
+                        <p class="text-muted small mb-0 mt-2" x-show="filteredSpecies().length === 0">
+                            Žádný druh neodpovídá filtru.
+                        </p>
+                    </div>
+                    <a href="{% url 'plants:create' %}" class="btn btn-outline-success btn-sm w-100 mt-2">
+                        <i class="bi bi-plus-lg"></i> Přidat rostlinu z druhu
+                    </a>
+                </div>
+            </div>
         </div>
 
         <div class="col-lg-9">
             <div class="card shadow-sm">
                 <div class="card-body grid-editor">
-                    <template x-for="y in height" :key="'row-' + y">
-                        <div class="grid-row">
-                            <template x-for="x in width" :key="'cell-' + x + '-' + y">
+                    <div class="grid-canvas"
+                         x-ref="gridCanvas"
+                         :style="`width: ${width * cellSize}px; height: ${height * cellSize}px;`"
+                         @mousedown="onGridMouseDown($event)"
+                         @mouseenter="overGrid = true"
+                         @mouseleave="overGrid = false">
+                        <div class="grid-bg"
+                             :style="`grid-template-columns: repeat(${width}, ${cellSize}px); grid-template-rows: repeat(${height}, ${cellSize}px);`">
+                            <template x-for="cell in cells" :key="cell.key">
                                 <div class="grid-cell"
-                                     :class="{ 'cell-highlighted': isCellHighlighted(x - 1, y - 1) }"
-                                     @click="placeOrRemove(x - 1, y - 1)"
-                                     @dragover.prevent
-                                     @drop.prevent="dropOn(x - 1, y - 1)">
-                                    <template x-for="obj in objectsAt(x - 1, y - 1)" :key="obj.plant_id">
-                                        <div class="plant-marker"
-                                             :class="{ 'highlighted': highlightedPlantId === obj.plant_id }"
-                                             draggable="true"
-                                             :title="obj.plant_name"
-                                             @dragstart="startDrag(obj, $event)"
-                                             @click.stop="highlightPlant(obj.plant_id)">🌱</div>
-                                    </template>
-                                </div>
+                                     :class="{
+                                         'cell-highlighted': isCellHighlighted(cell.x, cell.y),
+                                         'cell-ghost-ok': isGhostCell(cell.x, cell.y) && ghostValid,
+                                         'cell-ghost-bad': isGhostCell(cell.x, cell.y) && !ghostValid
+                                     }"></div>
                             </template>
                         </div>
-                    </template>
+
+                        <template x-for="obj in objects" :key="obj.plant_id">
+                            <div class="plant-marker"
+                                 :class="{
+                                     'highlighted': highlightedPlantId === obj.plant_id && draggingId !== obj.plant_id,
+                                     'is-dragging': draggingId === obj.plant_id
+                                 }"
+                                 :style="markerStyle(obj)"
+                                 :title="obj.plant_name + ' (' + obj.grid_width + '×' + obj.grid_height + ')'"
+                                 @mousedown.stop.prevent="startGridDrag(obj, $event)">
+                                <template x-if="obj.icon_url">
+                                    <img :src="obj.icon_url" alt="">
+                                </template>
+                                <template x-if="!obj.icon_url"><span class="marker-fallback">🌱</span></template>
+                            </div>
+                        </template>
+
+                        <template x-if="ghostPreview">
+                            <div class="plant-marker ghost-marker"
+                                 :class="{ 'invalid': !ghostValid }"
+                                 :style="markerStyle(ghostPreview)">
+                                <template x-if="ghostPreview.icon_url">
+                                    <img :src="ghostPreview.icon_url" alt="">
+                                </template>
+                                <template x-if="!ghostPreview.icon_url"><span class="marker-fallback">🌱</span></template>
+                            </div>
+                        </template>
+                    </div>
                 </div>
             </div>
-            <p class="text-muted small mt-2 mb-3">
-                Klikněte na rostlinu vlevo (výběr) a pak na buňku mřížky, nebo ji přetáhněte.
-                Klik na rostlinu zvýrazní odpovídající položku. Přetažením do „Ostatní rostliny“ ji z lokace odeberete.
-            </p>
-
-            <div class="card shadow-sm">
+            <div class="card shadow-sm mt-3">
                 <div class="card-header">Nastavení mřížky</div>
                 <div class="card-body">
                     <div class="row g-3">
@@ -194,22 +393,37 @@ function layoutEditor() {
     return {
         width: 10,
         height: 10,
+        cellSize: 36,
         locationId: '',
         objects: [],
+        cells: [],
         allPlants: [],
         locationPlantIds: [],
         locationPlants: [],
         otherPlants: [],
+        speciesCatalog: [],
+        speciesCategories: [],
+        speciesQuery: '',
+        speciesCategory: '',
         selectedPlantId: null,
         highlightedPlantId: null,
-        dragObject: null,
-        dragPlant: null,
+        draggingId: null,
         dragFrom: null,
+        dragMoved: false,
         dragOverList: null,
+        overGrid: false,
+        ghost: null,
+        ghostValid: false,
+        ghostPreview: null,
         saving: false,
+        sizePresets: [
+            { label: '1×1', w: 1, h: 1 },
+            { label: '1×2', w: 1, h: 2 },
+            { label: '2×1', w: 2, h: 1 },
+            { label: '2×2', w: 2, h: 2 },
+        ],
         init() {
             let data = JSON.parse(document.getElementById('layout-data').textContent);
-            // Guard against accidental double-encoding
             if (typeof data === 'string') data = JSON.parse(data);
             this.width = data.layout.width;
             this.height = data.layout.height;
@@ -217,12 +431,20 @@ function layoutEditor() {
             this.objects = (data.objects || []).map(o => ({
                 ...o,
                 plant_id: String(o.plant_id),
+                grid_width: o.grid_width || 1,
+                grid_height: o.grid_height || 1,
             }));
             this.allPlants = (data.plants || []).map(p => ({
                 ...p,
                 id: String(p.id),
                 location_id: p.location_id ? String(p.location_id) : null,
+                grid_width: p.grid_width || 1,
+                grid_height: p.grid_height || 1,
             }));
+            this.speciesCatalog = data.species_catalog || [];
+            this.speciesCategories = [...new Set(
+                this.speciesCatalog.map(s => s.category).filter(Boolean)
+            )].sort();
             const ids = new Set(
                 this.allPlants
                     .filter(p => p.location_id === this.locationId)
@@ -231,22 +453,116 @@ function layoutEditor() {
             this.objects.forEach(o => ids.add(o.plant_id));
             this.locationPlantIds = Array.from(ids);
             this.refreshPlantLists();
+            this.rebuildCells();
+            this.$watch('width', () => this.rebuildCells());
+            this.$watch('height', () => this.rebuildCells());
+        },
+        rebuildCells() {
+            const w = Math.max(5, Math.min(50, this.width || 10));
+            const h = Math.max(5, Math.min(50, this.height || 10));
+            this.width = w;
+            this.height = h;
+            const cells = [];
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    cells.push({ x, y, key: x + '-' + y });
+                }
+            }
+            this.cells = cells;
         },
         refreshPlantLists() {
             const idSet = new Set(this.locationPlantIds);
             this.locationPlants = this.allPlants.filter(p => idSet.has(p.id));
             this.otherPlants = this.allPlants.filter(p => !idSet.has(p.id));
         },
+        filteredSpecies() {
+            const q = (this.speciesQuery || '').trim().toLowerCase();
+            return this.speciesCatalog.filter(sp => {
+                if (this.speciesCategory && sp.category !== this.speciesCategory) return false;
+                if (!q) return true;
+                return (
+                    (sp.name || '').toLowerCase().includes(q)
+                    || (sp.latin_name || '').toLowerCase().includes(q)
+                    || (sp.category || '').toLowerCase().includes(q)
+                );
+            });
+        },
+        speciesTooltip(sp) {
+            const parts = [sp.name];
+            if (sp.latin_name) parts.push(sp.latin_name);
+            if (sp.category) parts.push(sp.category);
+            if (sp.sunlight) parts.push(sp.sunlight);
+            if (sp.environment) parts.push(sp.environment);
+            parts.push(`mřížka ${sp.grid_width}×${sp.grid_height}`);
+            return parts.join(' · ');
+        },
         isPlaced(plantId) {
             return this.objects.some(o => o.plant_id === plantId);
         },
+        markerStyle(obj) {
+            return {
+                left: (obj.x * this.cellSize + 2) + 'px',
+                top: (obj.y * this.cellSize + 2) + 'px',
+                width: (obj.grid_width * this.cellSize - 4) + 'px',
+                height: (obj.grid_height * this.cellSize - 4) + 'px',
+            };
+        },
+        occupies(obj, x, y) {
+            return x >= obj.x && x < obj.x + obj.grid_width
+                && y >= obj.y && y < obj.y + obj.grid_height;
+        },
         isCellHighlighted(x, y) {
-            if (!this.highlightedPlantId) return false;
-            return this.objects.some(
-                o => o.plant_id === this.highlightedPlantId && o.x === x && o.y === y
-            );
+            if (!this.highlightedPlantId || this.draggingId === this.highlightedPlantId) return false;
+            const obj = this.objects.find(o => o.plant_id === this.highlightedPlantId);
+            return obj ? this.occupies(obj, x, y) : false;
+        },
+        isGhostCell(x, y) {
+            if (!this.ghost) return false;
+            return x >= this.ghost.x && x < this.ghost.x + this.ghost.w
+                && y >= this.ghost.y && y < this.ghost.y + this.ghost.h;
+        },
+        cellFromEvent(event) {
+            const canvas = this.$refs.gridCanvas;
+            if (!canvas) return null;
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.floor((event.clientX - rect.left) / this.cellSize);
+            const y = Math.floor((event.clientY - rect.top) / this.cellSize);
+            if (x < 0 || y < 0 || x >= this.width || y >= this.height) return null;
+            return { x, y };
+        },
+        dragSize(plantId) {
+            const plant = this.allPlants.find(p => p.id === plantId);
+            const existing = this.objects.find(o => o.plant_id === plantId);
+            return {
+                w: (existing && existing.grid_width) || (plant && plant.grid_width) || 1,
+                h: (existing && existing.grid_height) || (plant && plant.grid_height) || 1,
+            };
+        },
+        updateGhostFromEvent(event) {
+            if (!this.draggingId) return;
+            const cell = this.cellFromEvent(event);
+            if (!cell) {
+                this.ghost = null;
+                this.ghostPreview = null;
+                this.ghostValid = false;
+                return;
+            }
+            const { w, h } = this.dragSize(this.draggingId);
+            const x = Math.min(cell.x, Math.max(0, this.width - w));
+            const y = Math.min(cell.y, Math.max(0, this.height - h));
+            this.ghost = { x, y, w, h };
+            this.ghostValid = this.canPlace(this.draggingId, x, y, w, h);
+            const plant = this.allPlants.find(p => p.id === this.draggingId);
+            const existing = this.objects.find(o => o.plant_id === this.draggingId);
+            this.ghostPreview = {
+                x, y,
+                grid_width: w,
+                grid_height: h,
+                icon_url: (existing && existing.icon_url) || (plant && plant.icon_url) || null,
+            };
         },
         selectPlant(id) {
+            if (this.dragMoved) return;
             if (this.highlightedPlantId === id && this.selectedPlantId === id) {
                 this.selectedPlantId = null;
                 this.highlightedPlantId = null;
@@ -254,23 +570,39 @@ function layoutEditor() {
             }
             this.selectedPlantId = id;
             this.highlightedPlantId = id;
-            this.$nextTick(() => {
-                const cell = document.querySelector('.grid-cell.cell-highlighted');
-                if (cell) cell.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-            });
         },
-        highlightPlant(id) {
-            this.highlightedPlantId = this.highlightedPlantId === id ? null : id;
-            if (this.highlightedPlantId) {
-                this.selectedPlantId = id;
-                this.$nextTick(() => {
-                    const el = document.querySelector('.plant-item.highlighted');
-                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                });
+        selectedPlant() {
+            return this.allPlants.find(p => p.id === this.selectedPlantId) || null;
+        },
+        selectedPlantName() {
+            const p = this.selectedPlant();
+            return p ? p.name : '';
+        },
+        selectedGridWidth() {
+            const p = this.selectedPlant();
+            return p ? p.grid_width : 1;
+        },
+        selectedGridHeight() {
+            const p = this.selectedPlant();
+            return p ? p.grid_height : 1;
+        },
+        selectedSizeMatches(w, h) {
+            return this.selectedGridWidth() === w && this.selectedGridHeight() === h;
+        },
+        setSelectedSize(w, h) {
+            w = Math.max(1, Math.min(5, w || 1));
+            h = Math.max(1, Math.min(5, h || 1));
+            const plant = this.selectedPlant();
+            if (!plant) return;
+            plant.grid_width = w;
+            plant.grid_height = h;
+            const obj = this.objects.find(o => o.plant_id === plant.id);
+            if (obj) {
+                obj.grid_width = w;
+                obj.grid_height = h;
+                if (obj.x + w > this.width) obj.x = Math.max(0, this.width - w);
+                if (obj.y + h > this.height) obj.y = Math.max(0, this.height - h);
             }
-        },
-        objectsAt(x, y) {
-            return this.objects.filter(o => o.x === x && o.y === y);
         },
         needsMoveConfirm(plantId) {
             if (this.locationPlantIds.includes(plantId)) return false;
@@ -285,10 +617,13 @@ function layoutEditor() {
             );
         },
         clearDrag() {
-            this.dragObject = null;
-            this.dragPlant = null;
+            this.draggingId = null;
             this.dragFrom = null;
             this.dragOverList = null;
+            this.ghost = null;
+            this.ghostPreview = null;
+            this.ghostValid = false;
+            setTimeout(() => { this.dragMoved = false; }, 0);
         },
         addToLocation(plantId) {
             if (!this.locationPlantIds.includes(plantId)) {
@@ -313,64 +648,113 @@ function layoutEditor() {
             if (this.highlightedPlantId === plantId) this.highlightedPlantId = null;
             this.refreshPlantLists();
         },
-        placeOrRemove(x, y) {
-            const existing = this.objects.find(o => o.x === x && o.y === y);
+        canPlace(plantId, x, y, w, h) {
+            if (x < 0 || y < 0 || x + w > this.width || y + h > this.height) return false;
+            for (const obj of this.objects) {
+                if (obj.plant_id === plantId) continue;
+                for (let dy = 0; dy < h; dy++) {
+                    for (let dx = 0; dx < w; dx++) {
+                        if (this.occupies(obj, x + dx, y + dy)) return false;
+                    }
+                }
+            }
+            return true;
+        },
+        placeObject(plantId, x, y) {
+            const plant = this.allPlants.find(p => p.id === plantId);
+            const existing = this.objects.find(o => o.plant_id === plantId);
+            const w = (existing && existing.grid_width) || (plant && plant.grid_width) || 1;
+            const h = (existing && existing.grid_height) || (plant && plant.grid_height) || 1;
+            if (!this.canPlace(plantId, x, y, w, h)) return false;
+            this.objects = this.objects.filter(o => o.plant_id !== plantId);
+            this.objects.push({
+                plant_id: plantId,
+                plant_name: plant ? plant.name : '',
+                icon_url: plant ? plant.icon_url : null,
+                x, y,
+                rotation: 0,
+                grid_width: w,
+                grid_height: h,
+            });
+            return true;
+        },
+        startListDrag(plant, from, event) {
+            if (event.button !== 0) return;
+            this.draggingId = plant.id;
+            this.dragFrom = from;
+            this.dragMoved = false;
+            this.selectedPlantId = plant.id;
+            this.highlightedPlantId = plant.id;
+            this.updateGhostFromEvent(event);
+        },
+        startGridDrag(obj, event) {
+            if (event.button !== 0) return;
+            this.draggingId = obj.plant_id;
+            this.dragFrom = 'grid';
+            this.dragMoved = false;
+            this.selectedPlantId = obj.plant_id;
+            this.highlightedPlantId = obj.plant_id;
+            this.updateGhostFromEvent(event);
+        },
+        onGridMouseDown(event) {
+            if (event.button !== 0) return;
+            if (this.draggingId) return;
+            // Klik na prázdnou buňku = umístit vybranou rostlinu
+            const cell = this.cellFromEvent(event);
+            if (!cell || !this.selectedPlantId) return;
+            const existing = this.objects.find(o => this.occupies(o, cell.x, cell.y));
             if (existing) {
                 this.highlightedPlantId = existing.plant_id;
                 this.selectedPlantId = existing.plant_id;
                 return;
             }
-            if (!this.selectedPlantId) return;
             if (!this.confirmMoveFromOtherLocation(this.selectedPlantId)) return;
             this.addToLocation(this.selectedPlantId);
-            this.objects = this.objects.filter(o => o.plant_id !== this.selectedPlantId);
-            const plant = this.allPlants.find(p => p.id === this.selectedPlantId);
-            this.objects.push({
-                plant_id: this.selectedPlantId,
-                plant_name: plant ? plant.name : '',
-                x, y, rotation: 0
-            });
-            this.highlightedPlantId = this.selectedPlantId;
+            if (this.placeObject(this.selectedPlantId, cell.x, cell.y)) {
+                this.highlightedPlantId = this.selectedPlantId;
+            }
         },
-        startListDrag(plant, from, event) {
-            this.dragPlant = plant;
-            this.dragFrom = from;
-            this.dragObject = null;
-            event.dataTransfer.effectAllowed = 'move';
-            event.dataTransfer.setData('text/plain', plant.id);
+        onPointerMove(event) {
+            if (!this.draggingId) return;
+            this.dragMoved = true;
+            if (this.overGrid) {
+                this.dragOverList = null;
+                this.updateGhostFromEvent(event);
+            } else if (!this.dragOverList) {
+                this.ghost = null;
+                this.ghostPreview = null;
+                this.ghostValid = false;
+            }
         },
-        startDrag(obj, event) {
-            this.dragObject = obj;
-            this.dragPlant = this.allPlants.find(p => p.id === obj.plant_id) || null;
-            this.dragFrom = 'grid';
-            event.dataTransfer.effectAllowed = 'move';
-            event.dataTransfer.setData('text/plain', obj.plant_id);
-        },
-        dropOn(x, y) {
-            const plantId = this.dragObject
-                ? this.dragObject.plant_id
-                : (this.dragPlant ? this.dragPlant.id : null);
-            if (!plantId) return;
-            if (!this.confirmMoveFromOtherLocation(plantId)) {
-                this.clearDrag();
+        onPointerUp(event) {
+            if (!this.draggingId) return;
+            const plantId = this.draggingId;
+
+            if (this.dragOverList === 'location') {
+                this.dropOnLocationList();
                 return;
             }
-            this.addToLocation(plantId);
-            this.objects = this.objects.filter(o => o.plant_id !== plantId);
-            this.objects = this.objects.filter(o => !(o.x === x && o.y === y));
-            const plant = this.allPlants.find(p => p.id === plantId);
-            this.objects.push({
-                plant_id: plantId,
-                plant_name: plant ? plant.name : '',
-                x, y, rotation: 0
-            });
-            this.highlightedPlantId = plantId;
-            this.selectedPlantId = plantId;
+            if (this.dragOverList === 'other') {
+                this.dropOnOtherList();
+                return;
+            }
+
+            if (this.overGrid && this.ghost && this.ghostValid) {
+                if (!this.confirmMoveFromOtherLocation(plantId)) {
+                    this.clearDrag();
+                    return;
+                }
+                this.addToLocation(plantId);
+                if (this.placeObject(plantId, this.ghost.x, this.ghost.y)) {
+                    this.highlightedPlantId = plantId;
+                    this.selectedPlantId = plantId;
+                }
+            }
             this.clearDrag();
         },
         dropOnLocationList() {
-            if (!this.dragPlant && !this.dragObject) return;
-            const plantId = this.dragObject ? this.dragObject.plant_id : this.dragPlant.id;
+            if (!this.draggingId) return;
+            const plantId = this.draggingId;
             if (!this.confirmMoveFromOtherLocation(plantId)) {
                 this.clearDrag();
                 return;
@@ -382,9 +766,8 @@ function layoutEditor() {
             this.clearDrag();
         },
         dropOnOtherList() {
-            if (!this.dragPlant && !this.dragObject) return;
-            const plantId = this.dragObject ? this.dragObject.plant_id : this.dragPlant.id;
-            this.removeFromLocation(plantId);
+            if (!this.draggingId) return;
+            this.removeFromLocation(this.draggingId);
             this.clearDrag();
         },
         async saveLayout() {

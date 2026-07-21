@@ -14,6 +14,7 @@ from apps.garden.services.layout_service import (
     get_layout_data,
     get_or_create_default_layout,
     get_plants_for_editor,
+    get_species_catalog_for_editor,
     save_layout,
 )
 from apps.plants.models import Plant
@@ -38,7 +39,13 @@ class LocationListView(OwnerRequiredMixin, ListView):
             if not layout:
                 location.layout_preview = None
                 continue
-            occupied = {(obj.x, obj.y) for obj in layout.garden_objects.all()}
+            occupied = set()
+            for obj in layout.garden_objects.all():
+                gw = getattr(obj, 'grid_width', 1) or 1
+                gh = getattr(obj, 'grid_height', 1) or 1
+                for dy in range(gh):
+                    for dx in range(gw):
+                        occupied.add((obj.x + dx, obj.y + dy))
             location.layout_preview = {
                 'width': layout.width,
                 'height': layout.height,
@@ -99,6 +106,7 @@ class LayoutEditorView(OwnerObjectMixin, DetailView):
             **layout_data,
             'location_id': str(self.object.pk),
             'plants': get_plants_for_editor(self.request.user, self.object),
+            'species_catalog': get_species_catalog_for_editor(),
         }
         ctx['layout_form'] = GardenLayoutForm(instance=layout)
         return ctx
@@ -120,18 +128,28 @@ class LayoutSaveView(OwnerObjectMixin, View):
                     plant = get_object_or_404(
                         Plant, pk=obj['plant_id'], owner=request.user
                     )
+                    default_w, default_h = plant.effective_grid_size()
+                    grid_w = max(1, min(5, int(obj.get('grid_width', default_w))))
+                    grid_h = max(1, min(5, int(obj.get('grid_height', default_h))))
                     validated.append({
                         'plant_id': str(plant.id),
                         'x': int(obj['x']),
                         'y': int(obj['y']),
                         'rotation': int(obj.get('rotation', 0)),
+                        'grid_width': grid_w,
+                        'grid_height': grid_h,
                     })
 
                 width = int(data['width']) if data.get('width') is not None else layout.width
                 height = int(data['height']) if data.get('height') is not None else layout.height
                 validated = [
                     obj for obj in validated
-                    if 0 <= obj['x'] < width and 0 <= obj['y'] < height
+                    if (
+                        0 <= obj['x'] < width
+                        and 0 <= obj['y'] < height
+                        and obj['x'] + obj['grid_width'] <= width
+                        and obj['y'] + obj['grid_height'] <= height
+                    )
                 ]
 
                 location_plant_ids = data.get('location_plant_ids')

@@ -4,8 +4,9 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-media/
+# media/
 staticfiles/
 data/*
+# apps/plants/management/data/generated_assets/
 pozn.txt
 *.log

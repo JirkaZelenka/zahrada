@@ -16,16 +16,27 @@ class Environment(models.TextChoices):
     BOTH = 'both', 'Obojí'
 
 
+class Difficulty(models.TextChoices):
+    EASY = 'easy', 'Snadné'
+    MEDIUM = 'medium', 'Střední'
+    HARD = 'hard', 'Náročné'
+
+
 class PlantSpecies(UUIDModel, TimestampedModel):
     common_name = models.CharField('běžný název', max_length=200)
     latin_name = models.CharField('latinský název', max_length=200, blank=True)
     description = models.TextField('popis', blank=True)
+    category = models.CharField('kategorie', max_length=50, blank=True)
     sunlight = models.CharField(
         'světlo', max_length=20, choices=Sunlight.choices, blank=True
     )
     watering_description = models.TextField('zalévání', blank=True)
     fertilizing_description = models.TextField('hnojení', blank=True)
     soil = models.CharField('půda', max_length=200, blank=True)
+    temperature = models.CharField('teplota', max_length=120, blank=True)
+    difficulty = models.CharField(
+        'náročnost', max_length=10, choices=Difficulty.choices, blank=True
+    )
     environment = models.CharField(
         'prostředí', max_length=10, choices=Environment.choices, default=Environment.BOTH
     )
@@ -34,8 +45,21 @@ class PlantSpecies(UUIDModel, TimestampedModel):
     )
     expected_width_cm = models.PositiveIntegerField('šířka (cm)', null=True, blank=True)
     expected_height_cm = models.PositiveIntegerField('výška (cm)', null=True, blank=True)
+    grid_width = models.PositiveSmallIntegerField('šířka na mřížce', default=1)
+    grid_height = models.PositiveSmallIntegerField('výška na mřížce', default=1)
+    icon_style = models.CharField(
+        'styl ikony', max_length=30, blank=True,
+        help_text='Šablona siluety pro generovanou ikonu (herb, leafy, vine, …).',
+    )
+    icon_color = models.CharField(
+        'barva ikony', max_length=7, blank=True,
+        help_text='Hex barva (#4CAF50) pro stylizovanou ikonu.',
+    )
     default_image = models.ImageField(
-        'výchozí obrázek', upload_to='species/', blank=True, null=True
+        'výchozí obrázek', upload_to='species/photos/', blank=True, null=True
+    )
+    icon = models.ImageField(
+        'ikona', upload_to='species/icons/', blank=True, null=True
     )
 
     class Meta:
@@ -85,6 +109,14 @@ class Plant(UUIDModel, SoftDeleteModel, TimestampedModel):
         verbose_name='štítky',
     )
     alive = models.BooleanField('živá', default=True)
+    grid_width = models.PositiveSmallIntegerField(
+        'šířka na mřížce', null=True, blank=True,
+        help_text='Přepíše výchozí velikost druhu. Prázdné = podle druhu.',
+    )
+    grid_height = models.PositiveSmallIntegerField(
+        'výška na mřížce', null=True, blank=True,
+        help_text='Přepíše výchozí velikost druhu. Prázdné = podle druhu.',
+    )
 
     class Meta:
         verbose_name = 'rostlina'
@@ -99,6 +131,21 @@ class Plant(UUIDModel, SoftDeleteModel, TimestampedModel):
         if self.species:
             return f'{self.custom_name} ({self.species.common_name})'
         return self.custom_name
+
+    def effective_grid_size(self) -> tuple[int, int]:
+        w = self.grid_width
+        h = self.grid_height
+        if w is None and self.species_id:
+            w = self.species.grid_width
+        if h is None and self.species_id:
+            h = self.species.grid_height
+        return (max(1, w or 1), max(1, h or 1))
+
+    def set_grid_size(self, width: int, height: int, *, save: bool = True) -> None:
+        self.grid_width = max(1, min(5, int(width)))
+        self.grid_height = max(1, min(5, int(height)))
+        if save:
+            self.save(update_fields=['grid_width', 'grid_height', 'updated_at'])
 
 
 DEFAULT_TAGS = [

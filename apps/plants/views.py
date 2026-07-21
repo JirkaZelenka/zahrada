@@ -1,6 +1,6 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import F
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.views import View
@@ -76,6 +76,27 @@ class PlantListView(OwnerRequiredMixin, ListView):
         ctx['current_sort'] = self.request.GET.get('sort', 'name')
         ctx['current_tag'] = self.request.GET.get('tag', '')
         ctx['current_location'] = self.request.GET.get('location', '')
+
+        species_qs = PlantSpecies.objects.order_by('category', 'common_name')
+        category_filter = self.request.GET.get('species_cat', '')
+        species_q = self.request.GET.get('species_q', '').strip()
+        if category_filter:
+            species_qs = species_qs.filter(category=category_filter)
+        if species_q:
+            from django.db.models import Q
+            species_qs = species_qs.filter(
+                Q(common_name__icontains=species_q)
+                | Q(latin_name__icontains=species_q)
+            )
+        ctx['species_catalog'] = species_qs
+        ctx['species_categories'] = (
+            PlantSpecies.objects.exclude(category='')
+            .values_list('category', flat=True)
+            .distinct()
+            .order_by('category')
+        )
+        ctx['species_cat'] = category_filter
+        ctx['species_q'] = species_q
         return ctx
 
 
@@ -115,6 +136,13 @@ class PlantCreateView(LoginRequiredMixin, CreateView):
     def get_initial(self):
         initial = super().get_initial()
         Tag.ensure_defaults()
+        species_id = self.request.GET.get('species')
+        if species_id:
+            if PlantSpecies.objects.filter(pk=species_id).exists():
+                initial['species'] = species_id
+                sp = PlantSpecies.objects.filter(pk=species_id).first()
+                if sp and not initial.get('custom_name'):
+                    initial['custom_name'] = sp.common_name
         return initial
 
     def form_valid(self, form):
@@ -206,17 +234,121 @@ class PlantPhotoUploadView(LoginRequiredMixin, View):
         return redirect('plants:detail', pk=pk)
 
 
-class PlantSpeciesCreateView(LoginRequiredMixin, CreateView):
-    model = PlantSpecies
-    form_class = PlantSpeciesForm
+def _apply_species_images(form, species):
+    """Přiřadí nahrané / vygenerované obrázky k druhu (před species.save())."""
+    import base64
+
+    from django.core.files.base import ContentFile
+    from django.utils.text import slugify
+
+    slug = slugify(species.common_name, allow_unicode=False) or 'druh'
+    photo_b64 = (form.cleaned_data.get('generated_photo') or '').strip()
+    icon_b64 = (form.cleaned_data.get('generated_icon') or '').strip()
+
+    # Nový upload ze request.FILES má prioritu před vygenerovaným náhledem.
+    # (cleaned_data u update obsahuje i stávající soubor — ten nesmí blokovat generování.)
+    if photo_b64 and 'default_image' not in form.files:
+        if species.default_image:
+            species.default_image.delete(save=False)
+        species.default_image.save(
+            f'{slug}.png', ContentFile(base64.b64decode(photo_b64)), save=False
+        )
+    if icon_b64 and 'icon' not in form.files:
+        if species.icon:
+            species.icon.delete(save=False)
+        species.icon.save(
+            f'{slug}.png', ContentFile(base64.b64decode(icon_b64)), save=False
+        )
+    return species
+
+
+class SpeciesFormMixin:
     template_name = 'plants/species_form.html'
     success_url = reverse_lazy('plants:list')
 
+    def get_context_data(self, **kwargs):
+        from apps.plants.services.species_assets import available_icon_styles
+
+        ctx = super().get_context_data(**kwargs)
+        ctx['icon_styles'] = available_icon_styles()
+        return ctx
+
+
+class PlantSpeciesCreateView(SpeciesFormMixin, LoginRequiredMixin, CreateView):
+    model = PlantSpecies
+    form_class = PlantSpeciesForm
+
     def form_valid(self, form):
         from django.contrib import messages
-        response = super().form_valid(form)
+
+        species = form.save(commit=False)
+        _apply_species_images(form, species)
+        species.save()
+        self.object = species
         messages.success(
             self.request,
             f'Druh „{self.object.common_name}“ byl přidán. Můžete ho vybrat u rostliny.',
         )
-        return response
+        return redirect(self.get_success_url())
+
+
+class PlantSpeciesUpdateView(SpeciesFormMixin, LoginRequiredMixin, UpdateView):
+    model = PlantSpecies
+    form_class = PlantSpeciesForm
+    context_object_name = 'species'
+
+    def form_valid(self, form):
+        from django.contrib import messages
+
+        species = form.save(commit=False)
+        _apply_species_images(form, species)
+        species.save()
+        self.object = species
+        messages.success(
+            self.request,
+            f'Druh „{self.object.common_name}“ byl uložen.',
+        )
+        return redirect(self.get_success_url())
+
+
+class SpeciesGenerateImagesView(LoginRequiredMixin, View):
+    """AJAX: vygeneruj profilovou fotku + ikonu podle názvu (lze opakovat)."""
+
+    def post(self, request):
+        import base64
+        import json
+
+        from apps.plants.services.species_assets import suggest_visuals
+
+        try:
+            payload = json.loads(request.body.decode('utf-8'))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            payload = request.POST
+
+        name = (payload.get('name') or '').strip()
+        if not name:
+            return JsonResponse({'error': 'Zadejte název rostliny.'}, status=400)
+
+        try:
+            variant = int(payload.get('variant') or 0)
+        except (TypeError, ValueError):
+            variant = 0
+        variant = max(0, min(variant, 999))
+
+        style = (payload.get('style') or '').strip() or None
+        color = (payload.get('color') or '').strip() or None
+        mode = (payload.get('mode') or 'both').strip().lower()
+        if mode not in ('both', 'style', 'color'):
+            mode = 'both'
+
+        result = suggest_visuals(
+            name, variant=variant, style=style, color=color, mode=mode
+        )
+        return JsonResponse({
+            'style': result['style'],
+            'color': result['color'],
+            'mode': result['mode'],
+            'variant': variant,
+            'photo': base64.b64encode(result['photo_png']).decode('ascii'),
+            'icon': base64.b64encode(result['icon_png']).decode('ascii'),
+        })

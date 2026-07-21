@@ -17,10 +17,20 @@ pip install -r requirements.txt
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py seed_demo     # volitelně – ukázková data
+python manage.py seed_species_catalog  # katalog ~50 druhů + ikony/fotky
 python manage.py runserver
 ```
 
 Otevřete [http://127.0.0.1:8000](http://127.0.0.1:8000) a přihlaste se.
+
+## Katalog druhů
+
+Příkaz `seed_species_catalog` načte bylinky, zeleninu, pokojovky, sukulenty a okrasné rostliny vhodné na balkon / do interiéru. Ke každému druhu vygeneruje:
+
+- **profilovou fotku** (zelený rámeček = katalog)
+- **stylizovanou ikonu** pro editor lokací
+
+Větší druhy mají výchozí stopu na mřížce `1×2` nebo `2×2`. Velikost lze v editoru změnit; uloží se do profilu rostliny.
 
 ## PostgreSQL
 
