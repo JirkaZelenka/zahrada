@@ -1,4 +1,5 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db.models import F
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
@@ -6,13 +7,25 @@ from django.views import View
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from apps.core.mixins import OwnerObjectMixin, OwnerRequiredMixin
-from apps.plants.forms import MultiplePhotoUploadForm, PlantEventForm, PlantForm
-from apps.plants.models import EVENT_ICONS, EventType, Plant, PlantEvent
+from apps.plants.forms import MultiplePhotoUploadForm, PlantEventForm, PlantForm, PlantSpeciesForm
+from apps.plants.models import EVENT_ICONS, EventType, Plant, PlantEvent, PlantSpecies, Tag
 from apps.plants.services.plant_service import (
     create_quick_event,
     get_plant_timeline,
+    suggest_tags_for_plant,
     upload_photos,
 )
+
+
+SORT_OPTIONS = {
+    'name': ('custom_name', 'Název A–Z'),
+    'name_desc': ('-custom_name', 'Název Z–A'),
+    'date': ('-purchase_date', 'Datum nákupu (nejnovější)'),
+    'date_asc': ('purchase_date', 'Datum nákupu (nejstarší)'),
+    'price': ('-purchase_price', 'Cena (nejvyšší)'),
+    'price_asc': ('purchase_price', 'Cena (nejnižší)'),
+    'location': ('current_location__name', 'Lokace A–Z'),
+}
 
 
 class PlantListView(OwnerRequiredMixin, ListView):
@@ -21,12 +34,49 @@ class PlantListView(OwnerRequiredMixin, ListView):
     context_object_name = 'plants'
 
     def get_queryset(self):
-        return (
+        qs = (
             super()
             .get_queryset()
             .select_related('species', 'current_location')
+            .prefetch_related('tags')
             .filter(alive=True)
         )
+        tag_slug = self.request.GET.get('tag')
+        if tag_slug:
+            qs = qs.filter(tags__slug=tag_slug)
+
+        location_id = self.request.GET.get('location')
+        if location_id:
+            qs = qs.filter(current_location_id=location_id)
+
+        sort = self.request.GET.get('sort', 'name')
+        order = SORT_OPTIONS.get(sort, SORT_OPTIONS['name'])[0]
+        if sort.startswith('location'):
+            qs = qs.order_by(F('current_location__name').asc(nulls_last=True), 'custom_name')
+        elif 'purchase' in order or order.lstrip('-') in ('purchase_date', 'purchase_price'):
+            field = order.lstrip('-')
+            descending = order.startswith('-')
+            expr = F(field)
+            qs = qs.order_by(
+                expr.desc(nulls_last=True) if descending else expr.asc(nulls_last=True),
+                'custom_name',
+            )
+        else:
+            qs = qs.order_by(order)
+        return qs.distinct()
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        Tag.ensure_defaults()
+        from apps.garden.models import Location
+
+        ctx['all_tags'] = Tag.objects.all()
+        ctx['locations'] = Location.objects.filter(owner=self.request.user)
+        ctx['sort_options'] = SORT_OPTIONS
+        ctx['current_sort'] = self.request.GET.get('sort', 'name')
+        ctx['current_tag'] = self.request.GET.get('tag', '')
+        ctx['current_location'] = self.request.GET.get('location', '')
+        return ctx
 
 
 class PlantDetailView(OwnerObjectMixin, DetailView):
@@ -35,7 +85,7 @@ class PlantDetailView(OwnerObjectMixin, DetailView):
     context_object_name = 'plant'
 
     def get_queryset(self):
-        return Plant.objects.select_related('species', 'current_location')
+        return Plant.objects.select_related('species', 'current_location').prefetch_related('tags')
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -62,9 +112,19 @@ class PlantCreateView(LoginRequiredMixin, CreateView):
         )
         return form
 
+    def get_initial(self):
+        initial = super().get_initial()
+        Tag.ensure_defaults()
+        return initial
+
     def form_valid(self, form):
         form.instance.owner = self.request.user
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        if not form.cleaned_data.get('tags'):
+            suggested = suggest_tags_for_plant(self.object)
+            if suggested:
+                self.object.tags.set(suggested)
+        return response
 
     def get_success_url(self):
         return reverse_lazy('plants:detail', kwargs={'pk': self.object.pk})
@@ -144,3 +204,19 @@ class PlantPhotoUploadView(LoginRequiredMixin, View):
             images = request.FILES.getlist('images')
             upload_photos(plant, images, form.cleaned_data.get('caption', ''))
         return redirect('plants:detail', pk=pk)
+
+
+class PlantSpeciesCreateView(LoginRequiredMixin, CreateView):
+    model = PlantSpecies
+    form_class = PlantSpeciesForm
+    template_name = 'plants/species_form.html'
+    success_url = reverse_lazy('plants:list')
+
+    def form_valid(self, form):
+        from django.contrib import messages
+        response = super().form_valid(form)
+        messages.success(
+            self.request,
+            f'Druh „{self.object.common_name}“ byl přidán. Můžete ho vybrat u rostliny.',
+        )
+        return response

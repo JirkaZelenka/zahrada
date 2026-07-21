@@ -9,11 +9,12 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, U
 
 from apps.core.mixins import OwnerObjectMixin, OwnerRequiredMixin
 from apps.garden.forms import GardenLayoutForm, LocationForm
-from apps.garden.models import GardenLayout, Location
+from apps.garden.models import Location
 from apps.garden.services.layout_service import (
     get_layout_data,
     get_or_create_default_layout,
-    save_layout_objects,
+    get_plants_for_editor,
+    save_layout,
 )
 from apps.plants.models import Plant
 
@@ -22,6 +23,34 @@ class LocationListView(OwnerRequiredMixin, ListView):
     model = Location
     template_name = 'garden/location_list.html'
     context_object_name = 'locations'
+
+    def get_queryset(self):
+        return (
+            super()
+            .get_queryset()
+            .prefetch_related('layouts__garden_objects')
+        )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        for location in ctx['locations']:
+            layout = next(iter(location.layouts.all()), None)
+            if not layout:
+                location.layout_preview = None
+                continue
+            occupied = {(obj.x, obj.y) for obj in layout.garden_objects.all()}
+            location.layout_preview = {
+                'width': layout.width,
+                'height': layout.height,
+                'rows': [
+                    [
+                        {'filled': (x, y) in occupied}
+                        for x in range(layout.width)
+                    ]
+                    for y in range(layout.height)
+                ],
+            }
+        return ctx
 
 
 class LocationCreateView(LoginRequiredMixin, CreateView):
@@ -65,11 +94,13 @@ class LayoutEditorView(OwnerObjectMixin, DetailView):
         layout_data = get_layout_data(layout)
         ctx['layout'] = layout
         ctx['layout_data'] = layout_data
-        ctx['layout_data_json'] = json.dumps(layout_data)
+        # Pass a Python dict — json_script serializes it once (do not json.dumps here).
+        ctx['layout_data_json'] = {
+            **layout_data,
+            'location_id': str(self.object.pk),
+            'plants': get_plants_for_editor(self.request.user, self.object),
+        }
         ctx['layout_form'] = GardenLayoutForm(instance=layout)
-        ctx['available_plants'] = Plant.objects.filter(
-            owner=self.request.user, alive=True
-        ).select_related('species')
         return ctx
 
 
@@ -80,7 +111,7 @@ class LayoutSaveView(OwnerObjectMixin, View):
         location = get_object_or_404(Location, pk=pk, owner=request.user)
         layout = get_or_create_default_layout(location)
 
-        if request.content_type == 'application/json':
+        if request.content_type and 'application/json' in request.content_type:
             try:
                 data = json.loads(request.body)
                 objects_data = data.get('objects', [])
@@ -91,13 +122,37 @@ class LayoutSaveView(OwnerObjectMixin, View):
                     )
                     validated.append({
                         'plant_id': str(plant.id),
-                        'x': obj['x'],
-                        'y': obj['y'],
-                        'rotation': obj.get('rotation', 0),
+                        'x': int(obj['x']),
+                        'y': int(obj['y']),
+                        'rotation': int(obj.get('rotation', 0)),
                     })
-                save_layout_objects(layout, validated)
+
+                width = int(data['width']) if data.get('width') is not None else layout.width
+                height = int(data['height']) if data.get('height') is not None else layout.height
+                validated = [
+                    obj for obj in validated
+                    if 0 <= obj['x'] < width and 0 <= obj['y'] < height
+                ]
+
+                location_plant_ids = data.get('location_plant_ids')
+                if location_plant_ids is not None:
+                    location_plant_ids = [
+                        str(get_object_or_404(Plant, pk=pid, owner=request.user).id)
+                        for pid in location_plant_ids
+                    ]
+                    for obj in validated:
+                        if obj['plant_id'] not in location_plant_ids:
+                            location_plant_ids.append(obj['plant_id'])
+
+                save_layout(
+                    layout,
+                    width=width,
+                    height=height,
+                    objects_data=validated,
+                    location_plant_ids=location_plant_ids,
+                )
                 return JsonResponse({'status': 'ok'})
-            except (json.JSONDecodeError, KeyError):
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError):
                 return JsonResponse({'status': 'error'}, status=400)
 
         layout_form = GardenLayoutForm(request.POST, instance=layout)

@@ -7,7 +7,25 @@
     <div>
         <h1 class="h3 mb-1">{{ plant.custom_name }}</h1>
         {% if plant.species %}
-            <p class="text-muted mb-0">{{ plant.species.common_name }}{% if plant.species.latin_name %} <em>({{ plant.species.latin_name }})</em>{% endif %}</p>
+            <p class="text-muted mb-1">
+                {{ plant.species.common_name }}
+                {% if plant.species.latin_name or plant.variety %}
+                    <em>(
+                        {% if plant.species.latin_name %}{{ plant.species.latin_name }}{% endif %}
+                        {% if plant.species.latin_name and plant.variety %} · {% endif %}
+                        {% if plant.variety %}{{ plant.variety }}{% endif %}
+                    )</em>
+                {% endif %}
+            </p>
+        {% elif plant.variety %}
+            <p class="text-muted mb-1"><em>{{ plant.variety }}</em></p>
+        {% endif %}
+        {% if plant.tags.all %}
+            <div class="d-flex flex-wrap gap-1">
+                {% for tag in plant.tags.all %}
+                    <a href="{% url 'plants:list' %}?tag={{ tag.slug }}" class="badge text-bg-success text-decoration-none">{{ tag.name }}</a>
+                {% endfor %}
+            </div>
         {% endif %}
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -18,21 +36,54 @@
 
 <div class="card shadow-sm mb-4">
     <div class="card-body">
-        <div class="row g-3">
-            <div class="col-md-6">
-                {% if plant.current_location %}<p><strong>Lokace:</strong> {{ plant.current_location.name }}</p>{% endif %}
-                {% if plant.purchase_date %}<p><strong>Nákup:</strong> {{ plant.purchase_date|date:"j.n.Y" }}</p>{% endif %}
-                {% if plant.purchase_price %}<p><strong>Cena:</strong> {{ plant.purchase_price }} Kč</p>{% endif %}
-                {% if plant.purchase_place %}<p><strong>Kde:</strong> {{ plant.purchase_place }}</p>{% endif %}
-            </div>
-            <div class="col-md-6">
-                {% if plant.notes %}<p><strong>Poznámky:</strong> {{ plant.notes }}</p>{% endif %}
-                {% if plant.species %}
-                    {% if plant.species.watering_description %}<p><strong>Zalévání:</strong> {{ plant.species.watering_description }}</p>{% endif %}
-                    {% if plant.species.fertilizing_description %}<p><strong>Hnojení:</strong> {{ plant.species.fertilizing_description }}</p>{% endif %}
-                {% endif %}
-            </div>
-        </div>
+        <p class="mb-0">
+            {% if plant.current_location %}
+                <i class="bi bi-geo-alt"></i> {{ plant.current_location.name }}
+            {% else %}
+                <span class="text-muted"><i class="bi bi-geo-alt"></i> Bez lokace</span>
+            {% endif %}
+            <span class="text-muted mx-2">·</span>
+            {% if plant.purchase_date %}
+                {{ plant.purchase_date|date:"j.n.Y" }}{% if plant.purchase_place %} ({{ plant.purchase_place }}){% endif %}
+            {% else %}
+                <span class="text-muted">datum nákupu neznámé</span>
+            {% endif %}
+            <span class="text-muted mx-2">·</span>
+            {% if plant.purchase_price %}
+                {{ plant.purchase_price }} Kč
+            {% else %}
+                <span class="text-muted">cena neuvedena</span>
+            {% endif %}
+        </p>
+        {% if plant.notes %}
+            <hr class="my-3">
+            <p class="mb-0">{{ plant.notes }}</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header">Jak se starat</div>
+    <div class="card-body">
+        {% if plant.species %}
+            {% if plant.species.watering_description %}
+                <p class="mb-2"><strong>Zalévání:</strong> {{ plant.species.watering_description }}</p>
+            {% endif %}
+            {% if plant.species.fertilizing_description %}
+                <p class="mb-2"><strong>Hnojení:</strong> {{ plant.species.fertilizing_description }}</p>
+            {% endif %}
+            {% if plant.species.soil %}
+                <p class="mb-2"><strong>Půda:</strong> {{ plant.species.soil }}</p>
+            {% endif %}
+            {% if plant.species.sunlight %}
+                <p class="mb-2"><strong>Světlo:</strong> {{ plant.species.get_sunlight_display }}</p>
+            {% endif %}
+            {% if not plant.species.watering_description and not plant.species.fertilizing_description and not plant.species.soil and not plant.species.sunlight %}
+                <p class="text-muted mb-0">Péče zatím není vyplněná — brzy sem přidáme další tipy a připomínky.</p>
+            {% endif %}
+        {% else %}
+            <p class="text-muted mb-0">Péče zatím není vyplněná — brzy sem přidáme další tipy a připomínky.</p>
+        {% endif %}
     </div>
 </div>
 

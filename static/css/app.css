@@ -1,6 +1,22 @@
 body { min-height: 100vh; }
 .calendar-day { min-width: 80px; font-size: .875rem; }
 .timeline-item:last-child { border-bottom: none !important; }
+.tag-checkboxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .75rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+.tag-checkboxes li { margin: 0; }
+.tag-checkboxes label {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    margin: 0;
+    font-weight: normal;
+}
 @media (max-width: 576px) {
     .calendar-day { min-width: 44px; height: 70px !important; font-size: .75rem; }
     .grid-cell { width: 28px; height: 28px; }

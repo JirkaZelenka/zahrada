@@ -63,6 +63,7 @@ class Plant(UUIDModel, SoftDeleteModel, TimestampedModel):
         verbose_name='druh',
     )
     custom_name = models.CharField('vlastní název', max_length=200)
+    variety = models.CharField('odrůda', max_length=200, blank=True)
     purchase_date = models.DateField('datum nákupu', null=True, blank=True)
     purchase_price = models.DecimalField(
         'cena nákupu', max_digits=10, decimal_places=2, null=True, blank=True
@@ -76,6 +77,12 @@ class Plant(UUIDModel, SoftDeleteModel, TimestampedModel):
         blank=True,
         related_name='plants',
         verbose_name='aktuální lokace',
+    )
+    tags = models.ManyToManyField(
+        'Tag',
+        blank=True,
+        related_name='plants',
+        verbose_name='štítky',
     )
     alive = models.BooleanField('živá', default=True)
 
@@ -93,6 +100,42 @@ class Plant(UUIDModel, SoftDeleteModel, TimestampedModel):
             return f'{self.custom_name} ({self.species.common_name})'
         return self.custom_name
 
+
+DEFAULT_TAGS = [
+    'okrasné',
+    'bylinky',
+    'trvalky',
+    'letničky',
+    'pokojové',
+    'zelenina',
+    'ovoce',
+    'sukulenty',
+    'keře',
+    'stromy',
+]
+
+
+class Tag(UUIDModel, TimestampedModel):
+    name = models.CharField('název', max_length=50, unique=True)
+    slug = models.SlugField('slug', max_length=60, unique=True)
+
+    class Meta:
+        verbose_name = 'štítek'
+        verbose_name_plural = 'štítky'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def ensure_defaults(cls):
+        from django.utils.text import slugify
+
+        for name in DEFAULT_TAGS:
+            cls.objects.get_or_create(
+                slug=slugify(name, allow_unicode=True),
+                defaults={'name': name},
+            )
 
 class EventType(models.TextChoices):
     WATERING = 'watering', 'Zalito'

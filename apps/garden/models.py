@@ -50,10 +50,10 @@ class GardenObject(UUIDModel, TimestampedModel):
         related_name='garden_objects',
         verbose_name='plán',
     )
-    plant = models.ForeignKey(
+    plant = models.OneToOneField(
         'plants.Plant',
         on_delete=models.CASCADE,
-        related_name='garden_objects',
+        related_name='garden_object',
         verbose_name='rostlina',
     )
     x = models.PositiveIntegerField('x')
@@ -63,7 +63,6 @@ class GardenObject(UUIDModel, TimestampedModel):
     class Meta:
         verbose_name = 'objekt v plánu'
         verbose_name_plural = 'objekty v plánu'
-        unique_together = [('layout', 'plant')]
 
     def __str__(self):
         return f'{self.plant} @ ({self.x}, {self.y})'

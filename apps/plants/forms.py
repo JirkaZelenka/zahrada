@@ -1,7 +1,7 @@
 from django import forms
 from django.forms.widgets import FileInput
 
-from apps.plants.models import Plant, PlantEvent, PlantPhoto, PlantSpecies
+from apps.plants.models import Plant, PlantEvent, PlantPhoto, PlantSpecies, Tag
 
 
 class MultipleFileInput(FileInput):
@@ -9,21 +9,40 @@ class MultipleFileInput(FileInput):
 
 
 class PlantForm(forms.ModelForm):
+    tags = forms.ModelMultipleChoiceField(
+        queryset=Tag.objects.none(),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        label='Štítky',
+    )
+
     class Meta:
         model = Plant
         fields = [
-            'species', 'custom_name', 'purchase_date', 'purchase_price',
-            'purchase_place', 'notes', 'current_location', 'alive',
+            'species', 'custom_name', 'variety', 'purchase_date', 'purchase_price',
+            'purchase_place', 'notes', 'current_location', 'tags', 'alive',
         ]
         widgets = {
-            'purchase_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'purchase_date': forms.DateInput(
+                format='%Y-%m-%d',
+                attrs={'type': 'date', 'class': 'form-control'},
+            ),
             'custom_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'variety': forms.TextInput(attrs={'class': 'form-control'}),
             'purchase_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'purchase_place': forms.TextInput(attrs={'class': 'form-control'}),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
             'species': forms.Select(attrs={'class': 'form-select'}),
             'current_location': forms.Select(attrs={'class': 'form-select'}),
+            'alive': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        Tag.ensure_defaults()
+        self.fields['purchase_date'].input_formats = ['%Y-%m-%d']
+        self.fields['tags'].queryset = Tag.objects.all()
+        self.fields['tags'].widget.attrs['class'] = 'tag-checkboxes'
 
 
 class PlantEventForm(forms.ModelForm):
@@ -50,6 +69,29 @@ class PlantPhotoForm(forms.ModelForm):
                 attrs={'type': 'datetime-local', 'class': 'form-control'},
             ),
             'caption': forms.TextInput(attrs={'class': 'form-control'}),
+        }
+
+
+class PlantSpeciesForm(forms.ModelForm):
+    class Meta:
+        model = PlantSpecies
+        fields = [
+            'common_name', 'latin_name', 'description', 'sunlight',
+            'watering_description', 'fertilizing_description', 'soil',
+            'environment', 'average_price', 'expected_width_cm', 'expected_height_cm',
+        ]
+        widgets = {
+            'common_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'latin_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+            'sunlight': forms.Select(attrs={'class': 'form-select'}),
+            'watering_description': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+            'fertilizing_description': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+            'soil': forms.TextInput(attrs={'class': 'form-control'}),
+            'environment': forms.Select(attrs={'class': 'form-select'}),
+            'average_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+            'expected_width_cm': forms.NumberInput(attrs={'class': 'form-control'}),
+            'expected_height_cm': forms.NumberInput(attrs={'class': 'form-control'}),
         }
 
 

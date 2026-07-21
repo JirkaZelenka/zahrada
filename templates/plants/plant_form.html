@@ -8,9 +8,17 @@
 <form method="post" novalidate>
     {% csrf_token %}
     {% for field in form %}
-    <div class="mb-3">
-        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
+    <div class="mb-3{% if field.name == 'alive' %} form-check{% endif %}">
+        {% if field.name == 'alive' %}
+            {{ field }}
+            <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {% else %}
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.name == 'tags' %}
+                <div class="form-text">U nové rostliny se štítky doplní automaticky podle názvu, pokud žádné nevyberete. Můžete je kdykoli upravit.</div>
+            {% endif %}
+        {% endif %}
         {% if field.errors %}<div class="text-danger small">{{ field.errors }}</div>{% endif %}
     </div>
     {% endfor %}

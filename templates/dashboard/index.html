@@ -5,14 +5,9 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <h1 class="h3 mb-0">Dashboard</h1>
-    <div class="d-flex gap-2">
-        <a href="{% url 'plants:create' %}" class="btn btn-success btn-sm">
-            <i class="bi bi-plus-lg"></i> Rostlina
-        </a>
-        <a href="{% url 'calendar:task_create' %}" class="btn btn-outline-success btn-sm">
-            <i class="bi bi-calendar-plus"></i> Úkol
-        </a>
-    </div>
+    <a href="{% url 'calendar:task_create' %}" class="btn btn-outline-success btn-sm">
+        <i class="bi bi-calendar-plus"></i> Úkol
+    </a>
 </div>
 
 <div class="row g-3">

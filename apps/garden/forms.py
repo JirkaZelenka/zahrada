@@ -16,9 +16,8 @@ class LocationForm(forms.ModelForm):
 class GardenLayoutForm(forms.ModelForm):
     class Meta:
         model = GardenLayout
-        fields = ['name', 'width', 'height']
+        fields = ['width', 'height']
         widgets = {
-            'name': forms.TextInput(attrs={'class': 'form-control'}),
             'width': forms.NumberInput(attrs={'class': 'form-control', 'min': 5, 'max': 50}),
             'height': forms.NumberInput(attrs={'class': 'form-control', 'min': 5, 'max': 50}),
         }

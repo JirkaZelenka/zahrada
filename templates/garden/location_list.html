@@ -2,6 +2,92 @@
 
 {% block title %}Lokace – Zahrada{% endblock %}
 
+{% block extra_css %}
+<style>
+    .location-tiles {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+    .location-tile {
+        width: 200px;
+        height: 200px;
+        flex: 0 0 200px;
+    }
+    .location-tile .card-body {
+        height: 100%;
+        padding: .9rem;
+    }
+    .location-tile h2 {
+        font-size: 1.05rem;
+        margin-bottom: .35rem;
+    }
+    .layout-preview-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 1;
+        position: relative;
+        text-decoration: none;
+        border-radius: .4rem;
+        margin: .25rem 0 .15rem;
+        min-height: 0;
+        transition: background .15s, box-shadow .15s;
+    }
+    .layout-preview-link:hover,
+    .layout-preview-link:focus-visible {
+        background: #e8f5e9;
+        box-shadow: inset 0 0 0 2px #198754;
+        outline: none;
+    }
+    .layout-preview-link:hover .layout-preview-hint,
+    .layout-preview-link:focus-visible .layout-preview-hint {
+        opacity: 1;
+    }
+    .layout-preview-hint {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(25, 135, 84, .72);
+        color: #fff;
+        font-size: .8rem;
+        font-weight: 600;
+        border-radius: .4rem;
+        opacity: 0;
+        transition: opacity .15s;
+        pointer-events: none;
+    }
+    .layout-preview {
+        display: inline-grid;
+        gap: 1px;
+        background: #ced4da;
+        border: 1px solid #ced4da;
+        border-radius: .25rem;
+        overflow: hidden;
+        width: max-content;
+        max-width: 100%;
+    }
+    .layout-preview-cell {
+        width: 8px;
+        height: 8px;
+        background: #f8f9fa;
+    }
+    .layout-preview-cell.filled {
+        background: #198754;
+    }
+    .layout-preview-empty {
+        width: 64px;
+        height: 40px;
+        background: repeating-linear-gradient(
+            -45deg, #f8f9fa, #f8f9fa 6px, #eef1f3 6px, #eef1f3 12px
+        );
+        border-radius: .25rem;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <h1 class="h3 mb-0">Lokace</h1>
@@ -11,20 +97,44 @@
 </div>
 
 {% if locations %}
-<div class="row g-3">
+<div class="location-tiles">
     {% for location in locations %}
-    <div class="col-12 col-md-6 col-lg-4">
-        <div class="card h-100 shadow-sm">
-            <div class="card-body">
-                <h2 class="h5">{{ location.name }}</h2>
-                {% if location.description %}<p class="text-muted">{{ location.description }}</p>{% endif %}
-                <div class="d-flex flex-wrap gap-2">
-                    <a href="{% url 'garden:layout_editor' location.pk %}" class="btn btn-success btn-sm">
-                        <i class="bi bi-grid-3x3"></i> Editor
-                    </a>
-                    <a href="{% url 'garden:location_update' location.pk %}" class="btn btn-outline-secondary btn-sm">Upravit</a>
-                </div>
-            </div>
+    <div class="card shadow-sm location-tile">
+        <div class="card-body d-flex flex-column">
+            <h2 class="d-flex align-items-center gap-2">
+                <span class="text-truncate">{{ location.name }}</span>
+                <a href="{% url 'garden:location_update' location.pk %}"
+                   class="text-muted flex-shrink-0"
+                   title="Upravit lokaci"
+                   aria-label="Upravit lokaci">
+                    <i class="bi bi-pencil"></i>
+                </a>
+            </h2>
+            {% if location.description %}
+                <p class="text-muted small text-truncate mb-0" title="{{ location.description }}">{{ location.description }}</p>
+            {% endif %}
+
+            <a href="{% url 'garden:layout_editor' location.pk %}"
+               class="layout-preview-link"
+               title="Otevřít editor – {{ location.name }}">
+                {% if location.layout_preview %}
+                    <div class="layout-preview"
+                         style="grid-template-columns: repeat({{ location.layout_preview.width }}, 8px);">
+                        {% for row in location.layout_preview.rows %}
+                            {% for cell in row %}
+                                <div class="layout-preview-cell{% if cell.filled %} filled{% endif %}"></div>
+                            {% endfor %}
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="layout-preview-empty"></div>
+                {% endif %}
+                <span class="layout-preview-hint"><i class="bi bi-grid-3x3 me-1"></i> Editor</span>
+            </a>
+
+            {% if location.layout_preview %}
+                <p class="text-muted small mb-0">{{ location.layout_preview.width }}×{{ location.layout_preview.height }}</p>
+            {% endif %}
         </div>
     </div>
     {% endfor %}
