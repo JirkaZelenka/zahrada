@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if object %}Upravit{% else %}Nová{% endif %} lokace – Zahrada{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">{% if object %}Upravit lokaci{% else %}Nová lokace{% endif %}</h1>
+<form method="post">
+    {% csrf_token %}
+    {% for field in form %}
+    <div class="mb-3">
+        <label class="form-label">{{ field.label }}</label>
+        {{ field }}
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn btn-success">Uložit</button>
+    <a href="{% url 'garden:location_list' %}" class="btn btn-outline-secondary">Zrušit</a>
+</form>
+{% endblock %}

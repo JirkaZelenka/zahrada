@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+
+{% block title %}Kalendář – Zahrada{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <h1 class="h3 mb-0">{{ month_name }} {{ year }}</h1>
+    <div class="d-flex gap-2">
+        <a href="?year={{ prev_month.0 }}&month={{ prev_month.1 }}" class="btn btn-outline-secondary btn-sm">&laquo;</a>
+        <a href="?year={{ next_month.0 }}&month={{ next_month.1 }}" class="btn btn-outline-secondary btn-sm">&raquo;</a>
+        <a href="{% url 'calendar:task_create' %}" class="btn btn-success btn-sm">Nový úkol</a>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-bordered mb-0 calendar-table">
+                <thead class="table-light">
+                    <tr>
+                        <th>Po</th><th>Út</th><th>St</th><th>Čt</th><th>Pá</th><th>So</th><th>Ne</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for week in weeks %}
+                    <tr>
+                        {% for cell in week %}
+                        <td class="calendar-day {% if cell.day == 0 %}bg-light{% endif %}" style="height:100px; vertical-align:top;">
+                            {% if cell.day != 0 %}
+                                <div class="fw-bold small">{{ cell.day }}</div>
+                                {% for task in cell.tasks %}
+                                <div class="small mb-1">
+                                    <a href="{% url 'calendar:task_update' task.pk %}" class="text-decoration-none {% if task.is_overdue %}text-danger{% endif %}">
+                                        {{ task.title|truncatechars:20 }}
+                                    </a>
+                                </div>
+                                {% endfor %}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mt-4">
+    <div class="card-header">Úkoly v měsíci</div>
+    <ul class="list-group list-group-flush">
+        {% for task in tasks %}
+        <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <strong>{{ task.title }}</strong>
+                <span class="text-muted"> – {{ task.due_date|date:"j.n.Y" }}</span>
+                {% if task.plant %}<br><small>{{ task.plant.custom_name }}</small>{% endif %}
+            </div>
+            <div class="d-flex gap-1">
+                {% if not task.is_completed %}
+                <form method="post" action="{% url 'calendar:task_complete' task.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-sm btn-outline-success">Hotovo</button>
+                </form>
+                {% endif %}
+                <a href="{% url 'calendar:task_update' task.pk %}" class="btn btn-sm btn-outline-secondary">Upravit</a>
+            </div>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-muted">V tomto měsíci žádné úkoly.</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endblock %}

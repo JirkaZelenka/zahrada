@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard – Zahrada{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <h1 class="h3 mb-0">Dashboard</h1>
+    <div class="d-flex gap-2">
+        <a href="{% url 'plants:create' %}" class="btn btn-success btn-sm">
+            <i class="bi bi-plus-lg"></i> Rostlina
+        </a>
+        <a href="{% url 'calendar:task_create' %}" class="btn btn-outline-success btn-sm">
+            <i class="bi bi-calendar-plus"></i> Úkol
+        </a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-12 col-lg-6">
+        <div class="card h-100 shadow-sm">
+            <div class="card-header bg-danger text-white">
+                <i class="bi bi-exclamation-triangle"></i> Zpožděné úkoly
+            </div>
+            <div class="card-body">
+                {% if overdue_tasks %}
+                    <ul class="list-group list-group-flush">
+                        {% for task in overdue_tasks %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                            <div>
+                                <strong>{{ task.title }}</strong>
+                                {% if task.plant %}<br><small class="text-muted">{{ task.plant.custom_name }}</small>{% endif %}
+                            </div>
+                            <span class="badge bg-danger">{{ task.due_date|date:"j.n." }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted mb-0">Žádné zpožděné úkoly.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card h-100 shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <i class="bi bi-calendar-check"></i> Dnešní úkoly
+            </div>
+            <div class="card-body">
+                {% if today_tasks %}
+                    <ul class="list-group list-group-flush">
+                        {% for task in today_tasks %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                            <div>
+                                <strong>{{ task.title }}</strong>
+                                {% if task.plant %}<br><small class="text-muted">{{ task.plant.custom_name }}</small>{% endif %}
+                            </div>
+                            <form method="post" action="{% url 'calendar:task_complete' task.pk %}">
+                                {% csrf_token %}
+                                <button class="btn btn-sm btn-outline-success">Hotovo</button>
+                            </form>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted mb-0">Dnes nic nečeká.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card h-100 shadow-sm">
+            <div class="card-header">
+                <i class="bi bi-clock-history"></i> Poslední události
+            </div>
+            <div class="card-body">
+                {% if recent_events %}
+                    <ul class="list-group list-group-flush">
+                        {% for event in recent_events %}
+                        <li class="list-group-item px-0">
+                            <a href="{% url 'plants:detail' event.plant.pk %}" class="text-decoration-none">
+                                {{ event.icon }} {{ event.get_event_type_display }}
+                                – {{ event.plant.custom_name }}
+                            </a>
+                            <br><small class="text-muted">{{ event.datetime|date:"j.n.Y H:i" }}</small>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted mb-0">Zatím žádné události.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card h-100 shadow-sm">
+            <div class="card-header">
+                <i class="bi bi-images"></i> Poslední fotky
+            </div>
+            <div class="card-body">
+                {% if recent_photos %}
+                    <div class="row g-2">
+                        {% for photo in recent_photos %}
+                        <div class="col-3">
+                            <a href="{% url 'plants:detail' photo.plant.pk %}">
+                                <img src="{{ photo.image.url }}" class="img-fluid rounded" alt="{{ photo.caption }}">
+                            </a>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted mb-0">Zatím žádné fotografie.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

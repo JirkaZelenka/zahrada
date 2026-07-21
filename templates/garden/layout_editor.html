@@ -1,0 +1,191 @@
+{% extends 'base.html' %}
+
+{% block title %}Editor – {{ location.name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .grid-editor { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .grid-cell {
+        width: 36px; height: 36px; border: 1px solid #dee2e6;
+        background: #f8f9fa; position: relative; flex-shrink: 0;
+    }
+    .grid-row { display: flex; }
+    .plant-marker {
+        position: absolute; inset: 2px; background: #198754; color: white;
+        border-radius: 6px; display: flex; align-items: center; justify-content: center;
+        font-size: 1.1rem; cursor: grab; user-select: none; z-index: 2;
+    }
+    .plant-marker:active { cursor: grabbing; }
+    .plant-palette .plant-item {
+        cursor: pointer; border: 2px dashed #ced4da; border-radius: .5rem;
+        padding: .5rem; margin-bottom: .5rem;
+    }
+    .plant-palette .plant-item.selected { border-color: #198754; background: #e8f5e9; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h1 class="h3 mb-0">Editor – {{ location.name }}</h1>
+        <p class="text-muted mb-0">{{ layout.name }} (<span x-text="width"></span>×<span x-text="height"></span>)</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-success" @click="saveLayout()">
+            <i class="bi bi-save"></i> Uložit
+        </button>
+        <a href="{% url 'garden:location_list' %}" class="btn btn-outline-secondary">Zpět</a>
+    </div>
+</div>
+
+<div x-data="layoutEditor()" x-init="init()" class="row g-3">
+    <div class="col-lg-3">
+        <div class="card shadow-sm">
+            <div class="card-header">Rostliny</div>
+            <div class="card-body plant-palette">
+                <template x-for="plant in availablePlants" :key="plant.id">
+                    <div class="plant-item"
+                         :class="{ 'selected': selectedPlantId === plant.id }"
+                         @click="selectPlant(plant.id)">
+                        <span>🌱</span> <span x-text="plant.name"></span>
+                    </div>
+                </template>
+                <p class="text-muted small" x-show="availablePlants.length === 0">Žádné rostliny k umístění.</p>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mt-3">
+            <div class="card-header">Nastavení mřížky</div>
+            <div class="card-body">
+                <div class="mb-2">
+                    <label class="form-label">Název</label>
+                    <input type="text" class="form-control" x-model="layoutName">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Šířka</label>
+                    <input type="number" class="form-control" x-model.number="width" min="5" max="50">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Výška</label>
+                    <input type="number" class="form-control" x-model.number="height" min="5" max="50">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-9">
+        <div class="card shadow-sm">
+            <div class="card-body grid-editor">
+                <template x-for="y in height" :key="'row-' + y">
+                    <div class="grid-row">
+                        <template x-for="x in width" :key="'cell-' + x + '-' + y">
+                            <div class="grid-cell"
+                                 @click="placeOrRemove(x - 1, y - 1)"
+                                 @dragover.prevent
+                                 @drop.prevent="dropOn(x - 1, y - 1)">
+                                <template x-for="obj in objectsAt(x - 1, y - 1)" :key="obj.plant_id">
+                                    <div class="plant-marker"
+                                         draggable="true"
+                                         @dragstart="startDrag(obj, $event)"
+                                         @click.stop="openPlant(obj.plant_id)">🌱</div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+            </div>
+        </div>
+        <p class="text-muted small mt-2">
+            Vyberte rostlinu vlevo a klikněte na buňku, nebo přetáhněte ikonu. Klik na ikonu otevře detail.
+        </p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ layout_data_json|json_script:"layout-data" }}
+<script>
+function layoutEditor() {
+    return {
+        width: 10,
+        height: 10,
+        layoutName: '',
+        objects: [],
+        availablePlants: [
+            {% for plant in available_plants %}
+            { id: '{{ plant.pk }}', name: '{{ plant.custom_name|escapejs }}' },
+            {% endfor %}
+        ],
+        selectedPlantId: null,
+        dragObject: null,
+        init() {
+            const data = JSON.parse(document.getElementById('layout-data').textContent);
+            this.width = data.layout.width;
+            this.height = data.layout.height;
+            this.layoutName = data.layout.name;
+            this.objects = data.objects;
+        },
+        selectPlant(id) {
+            this.selectedPlantId = this.selectedPlantId === id ? null : id;
+        },
+        objectsAt(x, y) {
+            return this.objects.filter(o => o.x === x && o.y === y);
+        },
+        placeOrRemove(x, y) {
+            const idx = this.objects.findIndex(o => o.x === x && o.y === y);
+            if (idx >= 0) {
+                this.objects.splice(idx, 1);
+                return;
+            }
+            if (!this.selectedPlantId) return;
+            this.objects = this.objects.filter(o => o.plant_id !== this.selectedPlantId);
+            const plant = this.availablePlants.find(p => p.id === this.selectedPlantId);
+            this.objects.push({
+                plant_id: this.selectedPlantId,
+                plant_name: plant ? plant.name : '',
+                x, y, rotation: 0
+            });
+        },
+        startDrag(obj, event) {
+            this.dragObject = obj;
+            event.dataTransfer.effectAllowed = 'move';
+        },
+        dropOn(x, y) {
+            if (!this.dragObject) return;
+            this.objects = this.objects.filter(o => o.plant_id !== this.dragObject.plant_id);
+            this.objects = this.objects.filter(o => !(o.x === x && o.y === y));
+            this.dragObject.x = x;
+            this.dragObject.y = y;
+            this.objects.push({ ...this.dragObject });
+            this.dragObject = null;
+        },
+        openPlant(plantId) {
+            window.location.href = '/rostliny/' + plantId + '/';
+        },
+        async saveLayout() {
+            const csrf = '{{ csrf_token }}';
+            const settingsForm = new FormData();
+            settingsForm.append('csrfmiddlewaretoken', csrf);
+            settingsForm.append('name', this.layoutName);
+            settingsForm.append('width', this.width);
+            settingsForm.append('height', this.height);
+            await fetch('{% url "garden:layout_save" location.pk %}', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrf },
+                body: settingsForm,
+            });
+            const response = await fetch('{% url "garden:layout_save" location.pk %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrf,
+                },
+                body: JSON.stringify({ objects: this.objects }),
+            });
+            if (response.ok) alert('Layout uložen.');
+            else alert('Uložení se nezdařilo.');
+        }
+    };
+}
+</script>
+{% endblock %}

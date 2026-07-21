@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+
+{% block title %}Lokace – Zahrada{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <h1 class="h3 mb-0">Lokace</h1>
+    <a href="{% url 'garden:location_create' %}" class="btn btn-success">
+        <i class="bi bi-plus-lg"></i> Nová lokace
+    </a>
+</div>
+
+{% if locations %}
+<div class="row g-3">
+    {% for location in locations %}
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5">{{ location.name }}</h2>
+                {% if location.description %}<p class="text-muted">{{ location.description }}</p>{% endif %}
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{% url 'garden:layout_editor' location.pk %}" class="btn btn-success btn-sm">
+                        <i class="bi bi-grid-3x3"></i> Editor
+                    </a>
+                    <a href="{% url 'garden:location_update' location.pk %}" class="btn btn-outline-secondary btn-sm">Upravit</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-info">Zatím nemáte žádné lokace.</div>
+{% endif %}
+{% endblock %}

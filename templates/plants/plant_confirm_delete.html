@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+
+{% block title %}Smazat rostlinu – Zahrada{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">Smazat rostlinu?</h1>
+<p>Opravdu chcete smazat <strong>{{ object.custom_name }}</strong>?</p>
+<form method="post">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Smazat</button>
+    <a href="{% url 'plants:detail' object.pk %}" class="btn btn-outline-secondary">Zrušit</a>
+</form>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+
+{% block title %}Rostliny – Zahrada{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <h1 class="h3 mb-0">Rostliny</h1>
+    <a href="{% url 'plants:create' %}" class="btn btn-success">
+        <i class="bi bi-plus-lg"></i> Přidat rostlinu
+    </a>
+</div>
+
+{% if plants %}
+<div class="row g-3">
+    {% for plant in plants %}
+    <div class="col-12 col-sm-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 card-title">
+                    <a href="{% url 'plants:detail' plant.pk %}" class="text-decoration-none">{{ plant.custom_name }}</a>
+                </h2>
+                {% if plant.species %}
+                    <p class="text-muted small mb-1">{{ plant.species.common_name }}</p>
+                {% endif %}
+                {% if plant.current_location %}
+                    <p class="mb-0"><i class="bi bi-geo-alt"></i> {{ plant.current_location.name }}</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-info">Zatím nemáte žádné rostliny. <a href="{% url 'plants:create' %}">Přidejte první</a>.</div>
+{% endif %}
+{% endblock %}

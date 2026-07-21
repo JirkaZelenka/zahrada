@@ -1,0 +1,7 @@
+body { min-height: 100vh; }
+.calendar-day { min-width: 80px; font-size: .875rem; }
+.timeline-item:last-child { border-bottom: none !important; }
+@media (max-width: 576px) {
+    .calendar-day { min-width: 44px; height: 70px !important; font-size: .75rem; }
+    .grid-cell { width: 28px; height: 28px; }
+}

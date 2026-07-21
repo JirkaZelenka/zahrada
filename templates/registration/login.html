@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+
+{% block title %}Přihlášení – Zahrada{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-sm-8 col-md-5 col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h4 mb-4 text-center">Přihlášení</h1>
+                <form method="post">
+                    {% csrf_token %}
+                    {% if form.errors %}
+                        <div class="alert alert-danger">Neplatné přihlašovací údaje.</div>
+                    {% endif %}
+                    <div class="mb-3">
+                        <label class="form-label" for="id_username">Uživatelské jméno</label>
+                        <input type="text" name="username" class="form-control" id="id_username" required autofocus>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="id_password">Heslo</label>
+                        <input type="password" name="password" class="form-control" id="id_password" required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100">Přihlásit se</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

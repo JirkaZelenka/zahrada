@@ -1,0 +1,134 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ plant.custom_name }} – Zahrada{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start mb-3 gap-2">
+    <div>
+        <h1 class="h3 mb-1">{{ plant.custom_name }}</h1>
+        {% if plant.species %}
+            <p class="text-muted mb-0">{{ plant.species.common_name }}{% if plant.species.latin_name %} <em>({{ plant.species.latin_name }})</em>{% endif %}</p>
+        {% endif %}
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'plants:update' plant.pk %}" class="btn btn-outline-secondary btn-sm">Upravit</a>
+        <a href="{% url 'plants:delete' plant.pk %}" class="btn btn-outline-danger btn-sm">Smazat</a>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6">
+                {% if plant.current_location %}<p><strong>Lokace:</strong> {{ plant.current_location.name }}</p>{% endif %}
+                {% if plant.purchase_date %}<p><strong>Nákup:</strong> {{ plant.purchase_date|date:"j.n.Y" }}</p>{% endif %}
+                {% if plant.purchase_price %}<p><strong>Cena:</strong> {{ plant.purchase_price }} Kč</p>{% endif %}
+                {% if plant.purchase_place %}<p><strong>Kde:</strong> {{ plant.purchase_place }}</p>{% endif %}
+            </div>
+            <div class="col-md-6">
+                {% if plant.notes %}<p><strong>Poznámky:</strong> {{ plant.notes }}</p>{% endif %}
+                {% if plant.species %}
+                    {% if plant.species.watering_description %}<p><strong>Zalévání:</strong> {{ plant.species.watering_description }}</p>{% endif %}
+                    {% if plant.species.fertilizing_description %}<p><strong>Hnojení:</strong> {{ plant.species.fertilizing_description }}</p>{% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header">Rychlé akce</div>
+    <div class="card-body d-flex flex-wrap gap-2">
+        <form method="post" action="{% url 'plants:quick_event' plant.pk 'watering' %}">{% csrf_token %}<button type="submit" class="btn btn-outline-success btn-sm">💧 Zalito</button></form>
+        <form method="post" action="{% url 'plants:quick_event' plant.pk 'fertilizing' %}">{% csrf_token %}<button type="submit" class="btn btn-outline-success btn-sm">🧴 Hnojeno</button></form>
+        <form method="post" action="{% url 'plants:quick_event' plant.pk 'repotting' %}">{% csrf_token %}<button type="submit" class="btn btn-outline-success btn-sm">🪴 Přesazeno</button></form>
+        <form method="post" action="{% url 'plants:quick_event' plant.pk 'flowering' %}">{% csrf_token %}<button type="submit" class="btn btn-outline-success btn-sm">🌼 Rozkvetlo</button></form>
+        <form method="post" action="{% url 'plants:quick_event' plant.pk 'harvest' %}">{% csrf_token %}<button type="submit" class="btn btn-outline-success btn-sm">🍅 Sklizeň</button></form>
+        <form method="post" action="{% url 'plants:quick_event' plant.pk 'pruning' %}">{% csrf_token %}<button type="submit" class="btn btn-outline-success btn-sm">✂️ Ostříháno</button></form>
+        <a href="{% url 'plants:event_create' plant.pk %}" class="btn btn-outline-secondary btn-sm">+ Vlastní událost</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm">
+            <div class="card-header">Historie</div>
+            <div class="card-body">
+                {% if timeline %}
+                <div class="timeline">
+                    {% for item in timeline %}
+                    <div class="timeline-item pb-3 mb-3 border-bottom">
+                        {% if item.kind == 'event' %}
+                            <div>
+                                {% if item.event_type == 'watering' %}💧{% elif item.event_type == 'fertilizing' %}🧴{% elif item.event_type == 'repotting' %}🪴{% elif item.event_type == 'harvest' %}🍅{% elif item.event_type == 'flowering' %}🌼{% elif item.event_type == 'pruning' %}✂️{% elif item.event_type == 'disease' %}🦠{% elif item.event_type == 'purchase' %}🌱{% else %}📝{% endif %}
+                                <strong>{{ item.datetime|date:"j.n.Y H:i" }}</strong>
+                            </div>
+                            {% if item.notes %}<p class="mb-0 text-muted">{{ item.notes }}</p>{% endif %}
+                        {% else %}
+                            <div><strong>📷 {{ item.datetime|date:"j.n.Y H:i" }}</strong></div>
+                            <img src="/media/{{ item.image }}" class="img-fluid rounded mt-2" style="max-height:200px" alt="{{ item.caption }}">
+                            {% if item.caption %}<p class="mb-0 text-muted">{{ item.caption }}</p>{% endif %}
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted mb-0">Zatím žádná historie.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header">Fotografie</div>
+            <div class="card-body">
+                <form method="post" action="{% url 'plants:photo_upload' plant.pk %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    {{ photo_form.images }}
+                    <div class="mt-2">{{ photo_form.caption }}</div>
+                    <button type="submit" class="btn btn-success btn-sm mt-2">Nahrát</button>
+                </form>
+                <div class="row g-2 mt-3">
+                    {% for photo in plant.photos.all %}
+                    <div class="col-4">
+                        <a href="#" data-bs-toggle="modal" data-bs-target="#photoModal{{ photo.pk }}">
+                            <img src="{{ photo.image.url }}" class="img-fluid rounded" alt="{{ photo.caption }}">
+                        </a>
+                        <div class="modal fade" id="photoModal{{ photo.pk }}" tabindex="-1">
+                            <div class="modal-dialog modal-lg modal-dialog-centered">
+                                <div class="modal-content">
+                                    <div class="modal-body p-0">
+                                        <img src="{{ photo.image.url }}" class="w-100" alt="{{ photo.caption }}">
+                                    </div>
+                                    {% if photo.caption %}
+                                    <div class="modal-footer">{{ photo.caption }}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p class="text-muted small mb-0">Zatím žádné fotky.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-header">Naplánované úkoly</div>
+            <div class="card-body">
+                {% if tasks %}
+                <ul class="list-group list-group-flush">
+                    {% for task in tasks %}
+                    <li class="list-group-item px-0">{{ task.title }} – {{ task.due_date|date:"j.n." }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted mb-0">Žádné úkoly.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

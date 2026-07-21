@@ -1,0 +1,42 @@
+<nav class="navbar navbar-expand-lg navbar-dark bg-success sticky-top shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="{% url 'dashboard:index' %}">
+            <i class="bi bi-flower1"></i> Zahrada
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNav">
+            {% if user.is_authenticated %}
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'dashboard:index' %}">Dashboard</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'plants:list' %}">Rostliny</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'garden:location_list' %}">Lokace</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'calendar:index' %}">Kalendář</a>
+                </li>
+            </ul>
+            <ul class="navbar-nav">
+                <li class="nav-item">
+                    <span class="nav-link">{{ user.username }}</span>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'logout' %}">Odhlásit</a>
+                </li>
+            </ul>
+            {% else %}
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'login' %}">Přihlásit</a>
+                </li>
+            </ul>
+            {% endif %}
+        </div>
+    </div>
+</nav>

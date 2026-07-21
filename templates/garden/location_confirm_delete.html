@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+
+{% block title %}Smazat lokaci – Zahrada{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">Smazat lokaci?</h1>
+<form method="post">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Smazat</button>
+    <a href="{% url 'garden:location_list' %}" class="btn btn-outline-secondary">Zrušit</a>
+</form>
+{% endblock %}

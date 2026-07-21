@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+
+{% block title %}Smazat úkol – Zahrada{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">Smazat úkol?</h1>
+<form method="post">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Smazat</button>
+    <a href="{% url 'calendar:index' %}" class="btn btn-outline-secondary">Zrušit</a>
+</form>
+{% endblock %}
